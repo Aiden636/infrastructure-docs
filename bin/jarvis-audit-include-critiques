@@ -1,0 +1,186 @@
+#!/bin/bash
+# Jarvis Nightly Audit - Critique Integration
+# Generates a critique summary report to be included in nightly audits
+# This script is called by the nightly audit process to incorporate user feedback
+#
+# Usage: jarvis-audit-include-critiques [--json]
+
+set -euo pipefail
+
+CRITIQUES_DIR="/root/.jarvis_audit_critiques"
+OUTPUT_FORMAT="${1:---markdown}"  # --markdown (default) or --json
+
+# Function to generate markdown report
+generate_markdown_report() {
+    local total=0
+    local findings=0
+    local recommendations=0
+    local optimizations=0
+    local alerts=0
+    local feedback=0
+
+    local critical=0
+    local high=0
+    local medium=0
+    local low=0
+
+    local output=""
+
+    # Collect statistics
+    if [ -d "$CRITIQUES_DIR" ]; then
+        for file in "$CRITIQUES_DIR"/critique-*.json; do
+            if [ -f "$file" ]; then
+                total=$((total + 1))
+
+                # Parse JSON
+                category=$(jq -r '.category // "Unknown"' "$file" 2>/dev/null || echo "Unknown")
+                severity=$(jq -r '.severity // "Medium"' "$file" 2>/dev/null || echo "Medium")
+
+                case "$category" in
+                    Finding) findings=$((findings + 1)) ;;
+                    Recommendation) recommendations=$((recommendations + 1)) ;;
+                    Optimization) optimizations=$((optimizations + 1)) ;;
+                    Alert) alerts=$((alerts + 1)) ;;
+                    Feedback) feedback=$((feedback + 1)) ;;
+                esac
+
+                case "$severity" in
+                    Critical) critical=$((critical + 1)) ;;
+                    High) high=$((high + 1)) ;;
+                    Medium) medium=$((medium + 1)) ;;
+                    Low) low=$((low + 1)) ;;
+                esac
+            fi
+        done
+    fi
+
+    # Generate markdown report
+    output="## 📝 User Critique Summary (For Next Audit Cycle)
+
+**Critiques Pending Review:** $total
+
+### By Category
+- **Findings/Issues:** $findings
+- **Recommendations:** $recommendations
+- **Optimization Opportunities:** $optimizations
+- **Alerts/Warnings:** $alerts
+- **General Feedback:** $feedback
+
+### By Severity
+- **Critical:** $critical
+- **High:** $high
+- **Medium:** $medium
+- **Low:** $low
+
+### Recent Critiques to Address
+
+"
+
+    if [ $total -gt 0 ]; then
+        output+="The following critiques were submitted and should be reviewed:\n\n"
+
+        # Get last 10 critiques (most recent first)
+        count=0
+        for file in "$CRITIQUES_DIR"/critique-*.json; do
+            if [ $count -ge 10 ]; then break; fi
+            if [ -f "$file" ]; then
+                category=$(jq -r '.category // "Unknown"' "$file" 2>/dev/null || echo "Unknown")
+                severity=$(jq -r '.severity // "Medium"' "$file" 2>/dev/null || echo "Medium")
+                text=$(jq -r '.text // ""' "$file" 2>/dev/null || echo "")
+                submitted=$(jq -r '.submitted // ""' "$file" 2>/dev/null || echo "")
+
+                output+="- **[$category - $severity]** ($submitted)\n"
+                output+="  $text\n\n"
+
+                count=$((count + 1))
+            fi
+        done
+
+        if [ $total -gt 10 ]; then
+            output+="... and $((total - 10)) more critiques. See \`/root/.jarvis_audit_critiques/\` for complete list.\n\n"
+        fi
+    else
+        output+="No user critiques submitted yet.\n\n"
+    fi
+
+    echo -e "$output"
+}
+
+# Function to generate JSON report
+generate_json_report() {
+    local critiques=()
+    local total=0
+    local findings=0
+    local recommendations=0
+    local optimizations=0
+    local alerts=0
+    local feedback=0
+
+    local critical=0
+    local high=0
+    local medium=0
+    local low=0
+
+    if [ -d "$CRITIQUES_DIR" ]; then
+        for file in "$CRITIQUES_DIR"/critique-*.json; do
+            if [ -f "$file" ]; then
+                critique=$(cat "$file")
+                critiques+=("$critique")
+                total=$((total + 1))
+
+                category=$(echo "$critique" | jq -r '.category // "Unknown"')
+                severity=$(echo "$critique" | jq -r '.severity // "Medium"')
+
+                case "$category" in
+                    Finding) findings=$((findings + 1)) ;;
+                    Recommendation) recommendations=$((recommendations + 1)) ;;
+                    Optimization) optimizations=$((optimizations + 1)) ;;
+                    Alert) alerts=$((alerts + 1)) ;;
+                    Feedback) feedback=$((feedback + 1)) ;;
+                esac
+
+                case "$severity" in
+                    Critical) critical=$((critical + 1)) ;;
+                    High) high=$((high + 1)) ;;
+                    Medium) medium=$((medium + 1)) ;;
+                    Low) low=$((low + 1)) ;;
+                esac
+            fi
+        done
+    fi
+
+    # Generate JSON report
+    cat << EOF
+{
+  "critique_summary": {
+    "total_critiques": $total,
+    "by_category": {
+      "findings": $findings,
+      "recommendations": $recommendations,
+      "optimizations": $optimizations,
+      "alerts": $alerts,
+      "feedback": $feedback
+    },
+    "by_severity": {
+      "critical": $critical,
+      "high": $high,
+      "medium": $medium,
+      "low": $low
+    }
+  },
+  "critiques": [
+$(for critique in "${critiques[@]}"; do echo "    $critique,"; done | sed '$ s/,$//')
+  ]
+}
+EOF
+}
+
+# Main execution
+case "$OUTPUT_FORMAT" in
+    --json)
+        generate_json_report
+        ;;
+    --markdown|*)
+        generate_markdown_report
+        ;;
+esac

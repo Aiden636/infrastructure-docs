@@ -1,0 +1,340 @@
+╔═══════════════════════════════════════════════════════════════════════╗
+║                                                                       ║
+║          Welcome to Jarvis AI Hub - Startup Guide                    ║
+║                                                                       ║
+║  Your Unified Proxmox Infrastructure Command Center                  ║
+║                                                                       ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+WHAT IS THIS?
+─────────────
+You now have a unified command center that brings together:
+  • Jarvis (cluster status)
+  • Claude Code (expert guidance)
+  • Multiple AI backends (auto-routing)
+  • Persistent knowledge base (grows over time)
+  • Task management (integrated with playbook)
+  • Decision audit trail (full reasoning)
+
+All in ONE command: jarvis-ai-hub
+
+
+FIRST TIME SETUP (2 minutes)
+────────────────────────────
+
+1. Reload your shell (to get the new alias):
+   $ source ~/.bashrc
+
+2. Verify it works:
+   $ jarvis-ai-hub status
+   (Should show your cluster and AI backends)
+
+3. Check a task:
+   $ jarvis-ai-hub task status
+   (Lists all your optimization tasks)
+
+4. View knowledge base:
+   $ jarvis-ai-hub kb show
+   (Your cluster documentation)
+
+
+YOUR FIRST DAY WORKFLOW
+───────────────────────
+
+Step 1: See what needs to be done
+  $ jarvis-ai-hub task status
+
+Step 2: Pick something to work on
+  $ jarvis-ai-hub task show TASK-000
+
+Step 3: Ask for help (this is your time with Claude Code!)
+  $ jarvis-ai-hub ask "Help me with TASK-000"
+  [Then ask me directly for implementation guidance]
+
+Step 4: Save what you learn
+  $ jarvis-ai-hub task note TASK-000 "Claude tip: use version X"
+
+Step 5: Mark progress
+  $ jarvis-ai-hub task update TASK-000 in_progress
+  [Do the work...]
+  $ jarvis-ai-hub task update TASK-000 completed
+
+Step 6: Your knowledge grows
+  $ jarvis-ai-hub kb show
+  [All your decisions and insights are now preserved]
+
+
+MOST USEFUL COMMANDS (Copy & Paste)
+────────────────────────────────────
+
+  jarvis-ai-hub status
+    → See your cluster health and available AI backends
+
+  jarvis-ai-hub ask "How do I configure X?"
+    → Ask any question, gets auto-routed to best AI
+
+  jarvis-ai-hub task status
+    → See all your optimization tasks
+
+  jarvis-ai-hub task show TASK-000
+    → See full details of a specific task
+
+  jarvis-ai-hub task note TASK-000 "insight here"
+    → Save discoveries from Claude for future reference
+
+  jarvis-ai-hub task update TASK-000 in_progress
+    → Mark task as in progress (or completed/blocked)
+
+  jarvis-ai-hub know "GPU setup"
+    → Search your knowledge base for solutions
+
+  jarvis-ai-hub kb show
+    → View entire knowledge base (paged)
+
+  jarvis-ai-hub kb edit
+    → Edit knowledge base directly
+
+  jarvis-ai-hub history
+    → See all your recent activity
+
+
+UNDERSTANDING THE AI ROUTING
+──────────────────────────────
+
+When you ask a question, the hub automatically selects the best AI:
+
+  Simple questions (syntax, quick lookup)
+    → Gemini Flash (FREE, fast)
+
+  Medium complexity (some reasoning needed)
+    → Claude Haiku API (cheap, ~$0.25/MTok)
+
+  Complex infrastructure work
+    → Claude Code (premium, this session)
+
+  Local/offline work (coming soon)
+    → Ollama Local LLM (FREE, after TASK-014)
+
+The system falls back if one AI is unavailable. You get the right tool
+for each job, optimized for cost and capability.
+
+See routing decisions:
+  $ jarvis-ai-hub route "your question"
+  $ jarvis-ai-hub route -v "your question"  (with explanation)
+
+
+TYPICAL SESSION
+────────────────
+
+  Morning: Check status
+    $ jarvis-ai-hub status
+
+  Pick a task:
+    $ jarvis-ai-hub task show TASK-001
+
+  Work with Claude:
+    (You ask me directly for implementation help)
+    jarvis-ai-hub ask "Walk me through TASK-001"
+
+  Save insights:
+    $ jarvis-ai-hub task note TASK-001 "Claude said: ..."
+
+  Mark progress:
+    $ jarvis-ai-hub task update TASK-001 completed
+
+  Tomorrow, your knowledge is there:
+    $ jarvis-ai-hub know "GPU setup"
+    (Finds solutions you saved)
+
+
+FILE LOCATIONS
+───────────────
+
+Main files (everything starts here):
+  /root/bin/jarvis-ai-hub           ← The command
+  /root/.jarvis_ai_hub/             ← Configuration directory
+
+Your documentation:
+  /root/.jarvis_ai_hub/README.md                   ← Overview
+  /root/.jarvis_ai_hub/QUICK_REFERENCE.txt        ← Cheat sheet
+  /root/.jarvis_ai_hub/INTEGRATION_GUIDE.md       ← Full guide (30+ pages)
+  /root/.jarvis_ai_hub/STARTUP.txt                ← This file
+  /root/.jarvis_ai_hub/knowledge_base.md          ← Cluster KB
+  /root/.jarvis_ai_hub/decision_log.md            ← All decisions
+
+Task management:
+  /root/.jarvis_optimization_playbook.md          ← Your tasks
+  /root/.jarvis_claude_history.md                 ← Claude interactions
+
+
+KEY CONCEPTS
+─────────────
+
+KNOWLEDGE BASE
+  Everything about your cluster in one place:
+  - Architecture, services, GPU allocation
+  - Decisions you've made and why
+  - Troubleshooting guides
+  - Performance baselines
+  - Lessons learned
+
+ROUTER ENGINE
+  Smart dispatch to the right AI:
+  - Analyzes your question
+  - Checks AI availability
+  - Selects best match
+  - Falls back if needed
+  - Logs decision for audit trail
+
+TASK MANAGEMENT
+  Track your optimization work:
+  - See what needs doing
+  - Save Claude's guidance
+  - Mark progress
+  - Never lose knowledge
+
+DECISION AUDIT TRAIL
+  Every decision logged:
+  - What was decided
+  - Why it was decided
+  - Which AI provided guidance
+  - Implementation status
+  - Date and reasoning
+
+
+REAL EXAMPLES
+──────────────
+
+Example 1: Implement TASK-001 (GPU Acceleration)
+  $ jarvis-ai-hub task show TASK-001
+  $ jarvis-ai-hub ask "How do I install NVIDIA drivers in a container?"
+  [Get detailed guidance from Claude Code]
+  $ jarvis-ai-hub task note TASK-001 "Used version 580.82.02"
+  $ jarvis-ai-hub task update TASK-001 completed
+  [Next time, your solution is in the KB]
+
+Example 2: Troubleshoot GPU Problem
+  $ jarvis-ai-hub know "GPU not detected"
+  [Searches KB for solutions]
+  $ jarvis-ai-hub ask "GPU shows in host but not container - help!"
+  [Claude Code troubleshoots with you]
+  $ jarvis-ai-hub task note TASK-001 "Fixed: needed lxc.cgroup2.devices.allow"
+  [Problem solved, solution saved]
+
+Example 3: Architecture Decision
+  $ jarvis-ai-hub ask "Traefik or NPM for reverse proxy?"
+  [Claude Code provides analysis]
+  $ jarvis-ai-hub decide "Using NPM as primary (easier UI)"
+  [Decision logged for future reference]
+  $ jarvis-ai-hub kb edit
+  [Update KB with rationale]
+
+
+WHAT HAPPENS OVER TIME
+────────────────────────
+
+Week 1:
+  - You start using jarvis-ai-hub
+  - Ask Claude questions directly
+  - Save insights with task note
+  - KB starts growing with real experiences
+
+Week 2:
+  - Deploy Ollama (TASK-014)
+  - Have 3 AI backends (Gemini, Claude, Ollama)
+  - Knowledge base is richer
+  - Patterns start emerging
+
+Week 4:
+  - All AI backends integrated
+  - KB has comprehensive cluster docs
+  - Decision log shows reasoning
+  - Team (or future you) has full context
+
+Future:
+  - Add OpenCode for specialized tasks
+  - Export KB for team sharing
+  - Automate routine operations
+  - Train junior admins with your KB
+
+
+INTEGRATIONS
+─────────────
+
+This hub integrates with everything you already have:
+  ✓ Jarvis CLI (cluster commands)
+  ✓ Task playbook (optimization work)
+  ✓ Claude Code (this session)
+  ✓ Gemini API (when configured)
+  ✓ Claude API (when configured)
+  ✓ Ollama (TASK-014, when deployed)
+
+Single interface for all!
+
+
+QUICK REFERENCE
+────────────────
+
+Right now:
+  $ jarvis-ai-hub help           # See all commands
+  $ jarvis-ai-hub status         # Check cluster
+  $ cat QUICK_REFERENCE.txt      # Cheat sheet
+
+For help:
+  $ less INTEGRATION_GUIDE.md    # Full guide (30+ sections)
+  $ cat README.md                # Overview
+  $ jarvis-ai-hub help           # Command help
+
+Implementation:
+  Ask me (Claude Code) directly for any infrastructure questions!
+  I'll guide you step by step.
+
+
+NEXT STEPS
+───────────
+
+Right now (5 minutes):
+  $ source ~/.bashrc                    # Reload shell
+  $ jarvis-ai-hub status               # Test it out
+  $ jarvis-ai-hub task status          # See tasks
+  $ jarvis-ai-hub ask "Help with TASK-001"  # Ask me
+
+This week:
+  - Start working on TASK-000 with my guidance
+  - Save insights as you go
+  - Update knowledge base
+  - Try different query types
+
+This month:
+  - Complete several tasks
+  - Deploy Ollama (TASK-014)
+  - Integrate all AI backends
+  - KB becomes comprehensive reference
+
+Future:
+  - Add OpenCode for specialized work
+  - Share KB with team
+  - Automate common tasks
+  - Evolve your cluster
+
+
+YOU'RE READY!
+──────────────
+
+Everything is set up. You have:
+  ✓ Command center (jarvis-ai-hub)
+  ✓ Knowledge base (comprehensive)
+  ✓ Task management (integrated)
+  ✓ AI routing (intelligent)
+  ✓ Audit trail (full decisions)
+  ✓ Expert guidance (me, Claude Code)
+
+Try this right now:
+  $ jarvis-ai-hub ask "What should I work on first?"
+
+I'll help you through the entire process. Each task you complete
+makes your knowledge base richer, making future work easier.
+
+Let's go!
+
+═══════════════════════════════════════════════════════════════════════

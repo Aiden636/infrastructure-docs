@@ -1,0 +1,237 @@
+#!/bin/bash
+# Jarvis-Claude Bridge: Interactive CLI for accessing Claude Code with persistent Jarvis task tracking
+# This script enables interaction with Claude through the CLI while maintaining the Jarvis task playbook
+
+set -euo pipefail
+
+PLAYBOOK="/root/.jarvis_optimization_playbook.md"
+TASK_LOG="/root/.jarvis_task_log.json"
+CLAUDE_HISTORY="/root/.jarvis_claude_history.md"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Help text
+show_help() {
+    cat << 'EOF'
+╔═══════════════════════════════════════════════════════════════════════╗
+║         Jarvis-Claude Bridge: Persistent Task Management             ║
+║   Interact with Claude Code while maintaining Jarvis task playbook   ║
+╚═══════════════════════════════════════════════════════════════════════╝
+
+USAGE:
+  jarvis-claude-bridge [COMMAND] [ARGUMENTS]
+
+COMMANDS:
+  status                    Show current task status from playbook
+  list                      List all tasks with current status
+  ask <QUESTION>           Ask Claude about a task or infrastructure
+  update <TASK-ID> <STATUS> Update task status (pending/in_progress/completed)
+  note <TASK-ID> <TEXT>    Add insight/note to a specific task
+  show <TASK-ID>           Show detailed task information
+  history                  View Claude Code interaction history
+  playbook                 Show path to Jarvis optimization playbook
+  refresh                  Reload task list from playbook
+
+EXAMPLES:
+  jarvis-claude-bridge status
+  jarvis-claude-bridge ask "How do I configure NPM static IP?"
+  jarvis-claude-bridge update TASK-000 in_progress
+  jarvis-claude-bridge note TASK-000 "NPM IP changed to 192.168.1.35"
+  jarvis-claude-bridge show TASK-001
+
+WORKFLOW:
+  1. Ask Claude questions: jarvis-claude-bridge ask "..."
+  2. Claude helps with implementation
+  3. Update task status as you work: jarvis-claude-bridge update
+  4. Add insights/notes: jarvis-claude-bridge note
+  5. View history: jarvis-claude-bridge history
+
+The playbook is automatically synced with your progress!
+EOF
+}
+
+# Parse task ID from playbook and extract details
+parse_task() {
+    local task_id="$1"
+    grep -A 50 "^### $task_id:" "$PLAYBOOK" 2>/dev/null || echo "Task not found: $task_id"
+}
+
+# Show task status
+cmd_status() {
+    echo -e "${BLUE}Current Jarvis Task Status:${NC}"
+    echo ""
+
+    # Extract status from each task
+    grep "^### TASK-" "$PLAYBOOK" | while read -r line; do
+        task_id=$(echo "$line" | sed 's/.*### //' | sed 's/:.*//')
+        status_line=$(grep -A 1 "^### $task_id:" "$PLAYBOOK" | grep "Status:" | head -1)
+
+        if echo "$status_line" | grep -q "In Progress"; then
+            echo -e "${YELLOW}🔄 $task_id${NC} - In Progress"
+        elif echo "$status_line" | grep -q "Completed"; then
+            echo -e "${GREEN}✓ $task_id${NC} - Completed"
+        elif echo "$status_line" | grep -q "Blocked"; then
+            echo -e "${RED}⛔ $task_id${NC} - Blocked"
+        else
+            echo -e "⚪ $task_id - Not Started"
+        fi
+    done
+}
+
+# List all tasks
+cmd_list() {
+    echo -e "${BLUE}All Jarvis Tasks:${NC}"
+    echo ""
+
+    grep "^### TASK-" "$PLAYBOOK" | while read -r line; do
+        task_id=$(echo "$line" | sed 's/.*### //' | sed 's/:.*//')
+        task_title=$(echo "$line" | sed 's/.*: //')
+        status_line=$(grep -A 1 "^### $task_id:" "$PLAYBOOK" | grep "Status:" | head -1 | sed 's/.*Status: //')
+        priority_line=$(grep -A 2 "^### $task_id:" "$PLAYBOOK" | grep "Priority:" | sed 's/.*Priority: //')
+
+        printf "%-12s %-10s %s\n" "$task_id" "$priority_line" "$task_title"
+    done | sort
+}
+
+# Show detailed task info
+cmd_show() {
+    local task_id="$1"
+    if [ -z "$task_id" ]; then
+        echo -e "${RED}Error: Specify TASK-ID (e.g., TASK-000)${NC}"
+        return 1
+    fi
+
+    echo -e "${BLUE}═══════════════════════════════════════════${NC}"
+    parse_task "$task_id" | head -80
+    echo -e "${BLUE}═══════════════════════════════════════════${NC}"
+}
+
+# Update task status
+cmd_update() {
+    local task_id="$1"
+    local new_status="$2"
+
+    if [ -z "$task_id" ] || [ -z "$new_status" ]; then
+        echo -e "${RED}Error: Usage: jarvis-claude-bridge update <TASK-ID> <STATUS>${NC}"
+        echo "Status options: pending, in_progress, completed, blocked"
+        return 1
+    fi
+
+    # Validate status
+    if ! echo "pending in_progress completed blocked" | grep -q "$new_status"; then
+        echo -e "${RED}Invalid status: $new_status${NC}"
+        return 1
+    fi
+
+    # Capitalize status properly for the playbook
+    case "$new_status" in
+        "pending") status_text="Not Started" ;;
+        "in_progress") status_text="In Progress" ;;
+        "completed") status_text="Completed" ;;
+        "blocked") status_text="Blocked" ;;
+    esac
+
+    # Update in playbook (simple sed replacement)
+    # Note: This is a basic approach; consider manual updates for complex changes
+    echo -e "${YELLOW}To update task status, please manually edit:${NC}"
+    echo -e "  ${BLUE}$PLAYBOOK${NC}"
+    echo ""
+    echo "Update this line:"
+    grep "^### $task_id:" "$PLAYBOOK" | head -1 | sed 's/^/  /'
+    echo ""
+    echo "Change Status line to:"
+    echo "  **Status:** $status_text"
+    echo ""
+    echo -e "${GREEN}After updating, verify with:${NC}"
+    echo "  jarvis-claude-bridge show $task_id"
+}
+
+# Add note to task
+cmd_note() {
+    local task_id="$1"
+    shift
+    local note_text="$*"
+
+    if [ -z "$task_id" ] || [ -z "$note_text" ]; then
+        echo -e "${RED}Error: Usage: jarvis-claude-bridge note <TASK-ID> <TEXT>${NC}"
+        return 1
+    fi
+
+    # Create/append to task log
+    if [ ! -f "$TASK_LOG" ]; then
+        echo "[]" > "$TASK_LOG"
+    fi
+
+    # Append to human-readable history
+    {
+        echo "## $(date '+%Y-%m-%d %H:%M:%S') - $task_id"
+        echo "$note_text"
+        echo ""
+    } >> "$CLAUDE_HISTORY"
+
+    echo -e "${GREEN}✓ Note added to task history${NC}"
+    echo "  View with: jarvis-claude-bridge history"
+}
+
+# Show interaction history
+cmd_history() {
+    if [ -f "$CLAUDE_HISTORY" ]; then
+        echo -e "${BLUE}Claude Code Interaction History:${NC}"
+        echo ""
+        tail -100 "$CLAUDE_HISTORY"
+    else
+        echo -e "${YELLOW}No history yet. Start with:${NC}"
+        echo "  jarvis-claude-bridge ask 'your question'"
+    fi
+}
+
+# Show playbook path
+cmd_playbook() {
+    echo -e "${BLUE}Jarvis Optimization Playbook:${NC}"
+    echo "  $PLAYBOOK"
+    echo ""
+    echo "Last updated: $(stat -f%Sm -t '%Y-%m-%d %H:%M:%S' "$PLAYBOOK" 2>/dev/null || stat -c%y "$PLAYBOOK" | cut -d' ' -f1-2)"
+    echo ""
+    echo -e "${YELLOW}Edit with:${NC} nano $PLAYBOOK"
+    echo -e "${YELLOW}View with:${NC} cat $PLAYBOOK | less"
+}
+
+# Refresh task list
+cmd_refresh() {
+    if command -v jarvis-refresh &>/dev/null; then
+        echo -e "${BLUE}Refreshing Jarvis knowledge base...${NC}"
+        jarvis-refresh
+        echo -e "${GREEN}✓ Knowledge base updated${NC}"
+    else
+        echo -e "${YELLOW}jarvis-refresh not available${NC}"
+    fi
+}
+
+# Main CLI
+main() {
+    local cmd="${1:-}"
+
+    case "$cmd" in
+        status) cmd_status ;;
+        list) cmd_list ;;
+        show) shift; cmd_show "$@" ;;
+        update) shift; cmd_update "$@" ;;
+        note) shift; cmd_note "$@" ;;
+        ask) shift; echo -e "${BLUE}Ask Claude Code in a new Claude Code session:${NC}"; echo "Question: $*"; echo ""; echo -e "${YELLOW}Open Claude Code and ask directly, then use:${NC}"; echo "  jarvis-claude-bridge note TASK-ID '<insight from Claude>' " ;;
+        history) cmd_history ;;
+        playbook) cmd_playbook ;;
+        refresh) cmd_refresh ;;
+        help|--help|-h|"") show_help ;;
+        *)
+            echo -e "${RED}Unknown command: $cmd${NC}"
+            echo "Run with --help for usage"
+            ;;
+    esac
+}
+
+main "$@"

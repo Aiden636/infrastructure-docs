@@ -1,0 +1,146 @@
+╔═══════════════════════════════════════════════════════════════╗
+║        JARVIS AI HUB - QUICK REFERENCE CARD                   ║
+║        Unified AI Command Center for Proxmox                  ║
+╚═══════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────┐
+│ MOST COMMON COMMANDS                                        │
+└─────────────────────────────────────────────────────────────┘
+
+  jarvis-ai-hub status           → See cluster health & AI backends
+  jarvis-ai-hub ask "..."        → Ask a question (auto-routed)
+  jarvis-ai-hub know "..."       → Search knowledge base
+  jarvis-ai-hub task status      → List all tasks
+  jarvis-ai-hub task show TASK-0 → Show task details
+  jarvis-ai-hub kb show          → View full knowledge base
+  jarvis-ai-hub history          → Recent activity
+
+┌─────────────────────────────────────────────────────────────┐
+│ TASK MANAGEMENT                                             │
+└─────────────────────────────────────────────────────────────┘
+
+  Show task details:
+    jarvis-ai-hub task show TASK-000
+
+  Update task status (pending/in_progress/completed):
+    jarvis-ai-hub task update TASK-000 in_progress
+
+  Save insight from Claude:
+    jarvis-ai-hub task note TASK-000 "Your insight here"
+
+  List all tasks:
+    jarvis-ai-hub task list
+
+┌─────────────────────────────────────────────────────────────┐
+│ KNOWLEDGE BASE MANAGEMENT                                   │
+└─────────────────────────────────────────────────────────────┘
+
+  View knowledge base (pageable):
+    jarvis-ai-hub kb show
+
+  Search for a topic:
+    jarvis-ai-hub kb search "GPU allocation"
+    jarvis-ai-hub know "GPU allocation"    (shorthand)
+
+  Edit knowledge base:
+    jarvis-ai-hub kb edit
+
+  Validate KB structure:
+    jarvis-ai-hub kb validate
+
+┌─────────────────────────────────────────────────────────────┐
+│ DECISION LOGGING                                            │
+└─────────────────────────────────────────────────────────────┘
+
+  Log a major decision:
+    jarvis-ai-hub decide "Using NPM as primary reverse proxy"
+
+  View all decisions:
+    jarvis-ai-hub history decisions
+
+  Edit decision log:
+    nano /root/.jarvis_ai_hub/decision_log.md
+
+┌─────────────────────────────────────────────────────────────┐
+│ AI ROUTING & SELECTION                                      │
+└─────────────────────────────────────────────────────────────┘
+
+  See which AI will be selected:
+    jarvis-ai-hub route "your question"
+
+  See routing with explanation:
+    jarvis-ai-hub route -v "your question"
+
+  View routing history:
+    bash /root/.jarvis_ai_hub/router.sh history
+
+┌─────────────────────────────────────────────────────────────┐
+│ TYPICAL WORKFLOW                                            │
+└─────────────────────────────────────────────────────────────┘
+
+  1. Check what needs to be done:
+     jarvis-ai-hub task status
+
+  2. Pick a task:
+     jarvis-ai-hub task show TASK-001
+
+  3. Ask for help:
+     jarvis-ai-hub ask "How do I implement TASK-001?"
+     (Then ask Claude Code directly in this session)
+
+  4. Save insights as you go:
+     jarvis-ai-hub task note TASK-001 "Insight from Claude"
+
+  5. Update progress:
+     jarvis-ai-hub task update TASK-001 in_progress
+     (... do the work ...)
+     jarvis-ai-hub task update TASK-001 completed
+
+  6. Knowledge base grows automatically:
+     jarvis-ai-hub kb show
+     (Your decisions and insights are preserved)
+
+┌─────────────────────────────────────────────────────────────┐
+│ AVAILABLE AI BACKENDS                                       │
+└─────────────────────────────────────────────────────────────┘
+
+  ✓ Gemini Flash API        (free tier, 1500/day)
+  ✓ Claude Haiku API        (cheap: $0.25/MTok)
+  ✓ Claude Code             (premium, this session)
+  ✓ Jarvis CLI              (cluster status)
+  ○ Ollama Local LLM        (TASK-014: coming soon)
+  ○ OpenCode                (future integration)
+
+┌─────────────────────────────────────────────────────────────┐
+│ FILES & LOCATIONS                                           │
+└─────────────────────────────────────────────────────────────┘
+
+  Knowledge Base:    /root/.jarvis_ai_hub/knowledge_base.md
+  Decision Log:      /root/.jarvis_ai_hub/decision_log.md
+  Router Engine:     /root/.jarvis_ai_hub/router.sh
+  Integration Guide: /root/.jarvis_ai_hub/INTEGRATION_GUIDE.md
+  Task Playbook:     /root/.jarvis_optimization_playbook.md
+
+┌─────────────────────────────────────────────────────────────┐
+│ EXAMPLE QUERIES (copy & paste)                              │
+└─────────────────────────────────────────────────────────────┘
+
+  Ask Claude for implementation help:
+    jarvis-ai-hub ask "Walk me through TASK-001 step by step"
+
+  Get troubleshooting advice:
+    jarvis-ai-hub ask "GPU is not being detected in container"
+
+  Find past solutions:
+    jarvis-ai-hub know "GPU driver installation"
+
+  Get optimization recommendations:
+    jarvis-ai-hub ask "What should I optimize next in my cluster?"
+
+  Design architectural decision:
+    jarvis-ai-hub ask "Should I use Traefik or NPM?"
+
+╔═══════════════════════════════════════════════════════════════╗
+║ Remember: Ask Claude Code (me) for detailed help anytime!    ║
+║ Use jarvis-ai-hub to manage tasks and knowledge consistently. ║
+╚═══════════════════════════════════════════════════════════════╝

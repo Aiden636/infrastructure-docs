@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Infrastructure Tasks - Jarvis</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e1e2e 0%, #2a2a3e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            color: #64c8ff;
+            font-size: 28px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            background: #64c8ff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            color: #1e1e2e;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #4ab8ff;
+            transform: translateY(-2px);
+        }
+
+        button.secondary {
+            background: rgba(100, 200, 255, 0.2);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.5);
+        }
+
+        button.secondary:hover {
+            background: rgba(100, 200, 255, 0.3);
+        }
+
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            color: #64c8ff;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #888;
+        }
+
+        .content {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 1024px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .tasks-section {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 20px;
+            border-radius: 8px;
+        }
+
+        .section-title {
+            color: #64c8ff;
+            margin-bottom: 15px;
+            font-size: 18px;
+            border-bottom: 1px solid rgba(100, 200, 255, 0.2);
+            padding-bottom: 10px;
+        }
+
+        .task-item {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 200, 255, 0.2);
+            padding: 15px;
+            border-radius: 6px;
+            margin-bottom: 12px;
+            transition: all 0.2s;
+        }
+
+        .task-item:hover {
+            border-color: rgba(100, 200, 255, 0.5);
+            background: rgba(0, 0, 0, 0.6);
+        }
+
+        .task-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 8px;
+        }
+
+        .task-id {
+            color: #64c8ff;
+            font-weight: 600;
+            font-family: 'Courier New', monospace;
+        }
+
+        .task-priority {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .priority-p0 {
+            background: rgba(255, 107, 107, 0.2);
+            color: #ff6b6b;
+        }
+
+        .priority-p1 {
+            background: rgba(255, 165, 0, 0.2);
+            color: #ffa500;
+        }
+
+        .priority-p2 {
+            background: rgba(74, 222, 128, 0.2);
+            color: #4ade80;
+        }
+
+        .task-title {
+            color: #e0e0e0;
+            font-size: 14px;
+            margin-bottom: 5px;
+        }
+
+        .task-description {
+            color: #888;
+            font-size: 12px;
+            line-height: 1.5;
+            margin-bottom: 8px;
+        }
+
+        .task-meta {
+            display: flex;
+            gap: 15px;
+            font-size: 11px;
+            color: #666;
+        }
+
+        .task-status {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 3px;
+            background: rgba(100, 200, 255, 0.1);
+            color: #64c8ff;
+        }
+
+        .task-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(100, 200, 255, 0.1);
+        }
+
+        .action-btn {
+            background: rgba(100, 200, 255, 0.15);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.4);
+            padding: 4px 8px;
+            font-size: 11px;
+            border-radius: 3px;
+            cursor: pointer;
+            transition: all 0.2s;
+            min-width: auto;
+        }
+
+        .action-btn:hover {
+            background: rgba(100, 200, 255, 0.25);
+            border-color: #64c8ff;
+        }
+
+        .delete-btn:hover {
+            background: rgba(255, 107, 107, 0.2);
+            color: #ff6b6b;
+            border-color: #ff6b6b;
+        }
+
+        .no-tasks {
+            text-align: center;
+            color: #888;
+            padding: 30px 20px;
+            font-size: 14px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: #2a2a3e;
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            border-radius: 8px;
+            padding: 30px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            color: #64c8ff;
+            font-size: 20px;
+            margin-bottom: 20px;
+            border-bottom: 1px solid rgba(100, 200, 255, 0.2);
+            padding-bottom: 10px;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        label {
+            display: block;
+            color: #64c8ff;
+            font-size: 12px;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        input, textarea, select {
+            width: 100%;
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            color: #e0e0e0;
+            border-radius: 4px;
+            font-family: inherit;
+            font-size: 13px;
+        }
+
+        input:focus, textarea:focus, select:focus {
+            outline: none;
+            border-color: #64c8ff;
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 100px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .form-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .form-buttons button {
+            flex: 1;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(100, 200, 255, 0.2);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.5);
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .close-btn:hover {
+            background: rgba(100, 200, 255, 0.3);
+        }
+
+        .loading {
+            text-align: center;
+            color: #ffd700;
+            padding: 20px;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(100, 200, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #64c8ff;
+            animation: spin 0.6s linear infinite;
+            margin-right: 10px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .success-message {
+            background: rgba(74, 222, 128, 0.1);
+            border: 1px solid rgba(74, 222, 128, 0.3);
+            color: #4ade80;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 12px;
+        }
+
+        .error-message {
+            background: rgba(255, 107, 107, 0.1);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            color: #ff6b6b;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            font-size: 12px;
+        }
+
+        .filter-bar {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        .filter-btn {
+            padding: 6px 12px;
+            font-size: 12px;
+            background: rgba(100, 200, 255, 0.1);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .filter-btn.active {
+            background: rgba(100, 200, 255, 0.3);
+            border-color: #64c8ff;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .sidebar-section {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .nav-links {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .nav-links a {
+            color: #64c8ff;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            background: rgba(100, 200, 255, 0.1);
+            font-size: 12px;
+            transition: all 0.2s;
+        }
+
+        .nav-links a:hover {
+            background: rgba(100, 200, 255, 0.2);
+        }
+
+        .ai-plan-btn {
+            background: rgba(100, 200, 255, 0.2);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.5);
+            padding: 6px 12px;
+            font-size: 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-top: 10px;
+        }
+
+        .ai-plan-btn:hover {
+            background: rgba(100, 200, 255, 0.3);
+            border-color: #64c8ff;
+        }
+
+        .plan-content {
+            max-height: 60vh;
+            overflow-y: auto;
+        }
+
+        .plan-content h3 {
+            color: #64c8ff;
+            margin-bottom: 15px;
+        }
+
+        .plan-content pre {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 200, 255, 0.2);
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            color: #e0e0e0;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            margin-bottom: 15px;
+        }
+
+        .plan-content button {
+            display: block;
+            margin: 10px 0;
+        }
+
+        .task-commands {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+
+        .command-btn {
+            background: rgba(100, 200, 255, 0.15);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.4);
+            padding: 8px 10px;
+            font-size: 12px;
+            font-weight: 500;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: normal;
+            line-height: 1.3;
+        }
+
+        .command-btn:hover {
+            background: rgba(100, 200, 255, 0.25);
+            border-color: #64c8ff;
+            transform: translateY(-1px);
+        }
+
+        .command-btn:active {
+            transform: translateY(0);
+        }
+
+        .command-output-modal {
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .command-output {
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(100, 200, 255, 0.2);
+            padding: 12px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            line-height: 1.4;
+            color: #4ade80;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            margin-bottom: 15px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .command-loading {
+            text-align: center;
+            color: #ffd700;
+            padding: 20px;
+        }
+
+        .command-error {
+            background: rgba(255, 107, 107, 0.1);
+            border: 1px solid rgba(255, 107, 107, 0.3);
+            color: #ff6b6b;
+            padding: 12px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 11px;
+            margin-bottom: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>📋 Infrastructure Tasks</h1>
+            </div>
+            <div class="header-actions">
+                <button class="secondary" onclick="goBack()">← Back to CLI</button>
+                <button onclick="openNewTaskModal()">+ New Task</button>
+            </div>
+        </header>
+
+        <div class="stats-bar">
+            <div class="stat-card">
+                <div class="stat-value" id="total-tasks">0</div>
+                <div class="stat-label">Total Tasks</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="incomplete-tasks">0</div>
+                <div class="stat-label">Incomplete</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="p1-tasks">0</div>
+                <div class="stat-label">P1 Priority</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="p2-tasks">0</div>
+                <div class="stat-label">P2 Priority</div>
+            </div>
+        </div>
+
+        <div class="content">
+            <div>
+                <div class="tasks-section">
+                    <h2 class="section-title">⏳ Incomplete Tasks</h2>
+                    <div class="filter-bar">
+                        <button class="filter-btn active" data-filter="all">All</button>
+                        <button class="filter-btn" data-filter="p0">P0 - Critical</button>
+                        <button class="filter-btn" data-filter="p1">P1 - High</button>
+                        <button class="filter-btn" data-filter="p2">P2 - Medium</button>
+                    </div>
+                    <div id="incomplete-tasks-list"></div>
+                </div>
+
+                <div class="tasks-section" style="margin-top: 20px;">
+                    <h2 class="section-title">💡 Proposed Tasks</h2>
+                    <div id="proposed-tasks-list"></div>
+                </div>
+
+                <div class="tasks-section" style="margin-top: 20px;">
+                    <h2 class="section-title">✅ Completed Tasks</h2>
+                    <div id="completed-tasks-list"></div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="sidebar-section">
+                    <h3 class="section-title">🔗 Navigation</h3>
+                    <div class="nav-links">
+                        <a href="/">← CLI Interface</a>
+                        <a href="/tasks.html">📋 Tasks</a>
+                        <a href="/audit.html">📊 Audit</a>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3 class="section-title">ℹ️ About Tasks</h3>
+                    <p style="font-size: 12px; line-height: 1.6; color: #888;">
+                        <strong>Incomplete Tasks:</strong> Awaiting implementation or completion by the infrastructure team.<br><br>
+                        <strong>Add New Task:</strong> Propose tasks for the nightly audit to plan and track in the infrastructure management system.<br><br>
+                        <strong>Priorities:</strong><br>
+                        P0 = Critical<br>
+                        P1 = High<br>
+                        P2 = Medium
+                    </p>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3 class="section-title">📊 Task System</h3>
+                    <p style="font-size: 12px; line-height: 1.6; color: #888; margin-bottom: 15px;">
+                        Tasks are managed through the <strong>jarvis-task-manager</strong> system. The nightly audit process automatically reviews proposed tasks and updates their status.
+                    </p>
+                    <div class="task-commands">
+                        <button class="command-btn" onclick="refreshTasks()" title="Reload tasks from file system">🔄 Refresh Tasks</button>
+                        <button class="command-btn" onclick="viewTaskIndex()" title="View task system index">📑 View Index</button>
+                        <button class="command-btn" onclick="runTaskManager()" title="Run task manager command">⚙️ Task Manager</button>
+                        <button class="command-btn" onclick="viewClusterKnowledge()" title="View cluster knowledge base">📚 Knowledge Base</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- New Task Modal -->
+    <div id="newTaskModal" class="modal">
+        <div class="modal-content" style="position: relative;">
+            <button class="close-btn" onclick="closeNewTaskModal()">✕</button>
+            <div class="modal-header">➕ Propose New Task</div>
+
+            <div id="modal-message"></div>
+
+            <form id="new-task-form">
+                <div class="form-group">
+                    <label>Task Title *</label>
+                    <input type="text" id="task-title" placeholder="Brief task description" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Priority *</label>
+                    <select id="task-priority" required>
+                        <option value="">-- Select Priority --</option>
+                        <option value="P0">P0 - Critical</option>
+                        <option value="P1">P1 - High</option>
+                        <option value="P2">P2 - Medium</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Description</label>
+                    <textarea id="task-description" placeholder="Detailed description of what needs to be done..."></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label>Expected Complexity</label>
+                    <select id="task-complexity">
+                        <option value="">-- Select Complexity --</option>
+                        <option value="Low">Low</option>
+                        <option value="Medium">Medium</option>
+                        <option value="High">High</option>
+                    </select>
+                </div>
+
+                <div class="form-buttons">
+                    <button type="button" class="secondary" onclick="closeNewTaskModal()">Cancel</button>
+                    <button type="submit">Submit Task</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- AI Plan Modal -->
+    <div id="aiPlanModal" class="modal">
+        <div class="modal-content" style="position: relative;">
+            <button class="close-btn" onclick="closeAIPlanModal()">✕</button>
+            <div class="modal-header">🤖 AI Implementation Plan</div>
+            <div id="ai-plan-content"></div>
+        </div>
+    </div>
+
+    <!-- Task Status Update Modal -->
+    <div id="updateTaskModal" class="modal">
+        <div class="modal-content" style="position: relative;">
+            <button class="close-btn" onclick="closeUpdateTaskModal()">✕</button>
+            <div class="modal-header">📝 Update Task Status</div>
+            <div id="status-message"></div>
+            <form id="update-task-form">
+                <div class="form-group">
+                    <label>Task Name</label>
+                    <input type="text" id="update-task-name" readonly style="background: rgba(0, 0, 0, 0.7);">
+                </div>
+
+                <div class="form-group">
+                    <label>New Status *</label>
+                    <select id="update-task-status" required>
+                        <option value="">-- Select Status --</option>
+                        <option value="Planning">Planning</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Complete">Complete</option>
+                        <option value="On Hold">On Hold</option>
+                        <option value="Pending">Pending</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Notes (Optional)</label>
+                    <textarea id="update-task-notes" placeholder="Add completion notes, progress update, or blockers..."></textarea>
+                </div>
+
+                <div class="form-buttons">
+                    <button type="button" class="secondary" onclick="closeUpdateTaskModal()">Cancel</button>
+                    <button type="submit">Update Status</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Command Output Modal -->
+    <div id="commandOutputModal" class="modal">
+        <div class="modal-content command-output-modal" style="position: relative;">
+            <button class="close-btn" onclick="closeCommandOutputModal()">✕</button>
+            <div class="modal-header" id="command-modal-title">Command Output</div>
+            <div id="command-modal-body"></div>
+            <div class="form-buttons" style="margin-top: 20px;">
+                <button type="button" class="secondary" onclick="closeCommandOutputModal()">Close</button>
+                <button type="button" onclick="copyCommandOutput()">📋 Copy Output</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="tasks.js"></script>
+</body>
+</html>

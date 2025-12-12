@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Configuration Management - Jarvis</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e1e2e 0%, #2a2a3e 100%);
+            color: #e0e0e0;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            color: #64c8ff;
+            font-size: 28px;
+        }
+
+        h2 {
+            color: #64c8ff;
+            margin-top: 30px;
+            margin-bottom: 15px;
+            font-size: 20px;
+            border-bottom: 2px solid rgba(100, 200, 255, 0.3);
+            padding-bottom: 10px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        button {
+            background: #64c8ff;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            color: #1e1e2e;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        button:hover:not(:disabled) {
+            background: #4ab8ff;
+            transform: translateY(-2px);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        button.secondary {
+            background: rgba(100, 200, 255, 0.2);
+            color: #64c8ff;
+            border: 1px solid rgba(100, 200, 255, 0.5);
+        }
+
+        button.secondary:hover:not(:disabled) {
+            background: rgba(100, 200, 255, 0.3);
+        }
+
+        button.danger {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        button.danger:hover:not(:disabled) {
+            background: #ff5252;
+        }
+
+        .stats-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .stat-card.status-ok {
+            border-color: rgba(74, 222, 128, 0.3);
+        }
+
+        .stat-card.status-error {
+            border-color: rgba(255, 107, 107, 0.3);
+        }
+
+        .stat-value {
+            font-size: 24px;
+            color: #64c8ff;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #888;
+            margin-bottom: 10px;
+        }
+
+        .status-indicator {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+
+        .status-indicator.ok {
+            background: #4ade80;
+        }
+
+        .status-indicator.error {
+            background: #ff6b6b;
+        }
+
+        .section {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+
+        .action-buttons {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .output-panel {
+            background: rgba(0, 0, 0, 0.5);
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+            margin-top: 15px;
+            display: none;
+        }
+
+        .output-panel.active {
+            display: block;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid rgba(100, 200, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #64c8ff;
+            animation: spin 0.6s linear infinite;
+            margin-right: 5px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .backup-list {
+            margin-top: 15px;
+        }
+
+        .backup-item {
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid rgba(100, 200, 255, 0.2);
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .backup-info {
+            flex-grow: 1;
+        }
+
+        .backup-timestamp {
+            color: #64c8ff;
+            font-weight: bold;
+            font-family: 'Courier New', monospace;
+        }
+
+        .backup-details {
+            font-size: 12px;
+            color: #888;
+            margin-top: 5px;
+        }
+
+        .backup-latest {
+            background: rgba(74, 222, 128, 0.1);
+            border-color: rgba(74, 222, 128, 0.3);
+        }
+
+        .backup-actions {
+            display: flex;
+            gap: 8px;
+            margin-left: 15px;
+        }
+
+        .backup-actions button {
+            padding: 6px 12px;
+            font-size: 12px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.7);
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            background: #2a2a3e;
+            border: 1px solid rgba(100, 200, 255, 0.3);
+            padding: 30px;
+            border-radius: 8px;
+            max-width: 500px;
+            width: 90%;
+        }
+
+        .modal-header {
+            color: #64c8ff;
+            font-size: 20px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid rgba(100, 200, 255, 0.3);
+            padding-bottom: 10px;
+        }
+
+        .modal-body {
+            margin-bottom: 20px;
+            color: #e0e0e0;
+        }
+
+        .modal-footer {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+
+        .success {
+            color: #4ade80;
+        }
+
+        .error {
+            color: #ff6b6b;
+        }
+
+        .warning {
+            color: #fbbf24;
+        }
+
+        .info {
+            color: #64c8ff;
+        }
+
+        a {
+            color: #64c8ff;
+            text-decoration: none;
+        }
+
+        a:hover {
+            text-decoration: underline;
+        }
+
+        .back-button {
+            display: inline-block;
+            margin-bottom: 20px;
+        }
+
+        .back-button a {
+            padding: 8px 16px;
+            background: rgba(100, 200, 255, 0.2);
+            border: 1px solid rgba(100, 200, 255, 0.5);
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+
+        .back-button a:hover {
+            background: rgba(100, 200, 255, 0.3);
+            text-decoration: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="back-button">
+            <a href="/">← Back to Dashboard</a>
+        </div>
+
+        <header>
+            <div>
+                <h1>Configuration Management</h1>
+                <p class="subtitle">Ansible-based cluster configuration</p>
+            </div>
+            <div class="header-actions">
+                <button onclick="loadStatus()">Refresh Status</button>
+            </div>
+        </header>
+
+        <!-- Cluster Status Stats -->
+        <div class="stats-bar">
+            <div class="stat-card" id="nodeStatus">
+                <div class="stat-label">Connectivity Status</div>
+                <div class="stat-value"><span class="loading"></span>Testing...</div>
+            </div>
+            <div class="stat-card" id="validationStatus">
+                <div class="stat-label">Configuration Valid</div>
+                <div class="stat-value"><span class="loading"></span>Checking...</div>
+            </div>
+            <div class="stat-card" id="backupCount">
+                <div class="stat-label">Available Backups</div>
+                <div class="stat-value">-</div>
+            </div>
+        </div>
+
+        <!-- Cluster Status Section -->
+        <div class="section">
+            <h2>Cluster Status</h2>
+            <div class="action-buttons">
+                <button onclick="testConnectivity()">Test Connectivity</button>
+                <button onclick="validateConfig()" class="secondary">Validate Config</button>
+                <button onclick="loadStatus()" class="secondary">Refresh All</button>
+            </div>
+            <div id="statusOutput" class="output-panel"></div>
+        </div>
+
+        <!-- Backup Management Section -->
+        <div class="section">
+            <h2>Backup Management</h2>
+            <div class="action-buttons">
+                <button onclick="createBackup()">Create Backup</button>
+                <button onclick="listBackups()" class="secondary">Refresh List</button>
+            </div>
+            <div id="backupPanel" class="output-panel"></div>
+            <div id="backupListContainer" class="backup-list"></div>
+        </div>
+
+        <!-- Restore Section -->
+        <div class="section">
+            <h2>Restore Configuration</h2>
+            <div class="action-buttons">
+                <button onclick="showRestoreModal()" class="danger">Restore from Backup</button>
+            </div>
+            <div id="restoreOutput" class="output-panel"></div>
+        </div>
+
+        <!-- Container Configuration Section -->
+        <div class="section">
+            <h2>Container Configuration</h2>
+            <div class="action-buttons">
+                <button onclick="showContainerModal()">View Container Config</button>
+            </div>
+            <div id="containerOutput" class="output-panel"></div>
+        </div>
+    </div>
+
+    <!-- Restore Modal -->
+    <div id="restoreModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">Restore Configuration</div>
+            <div class="modal-body">
+                <p>Select a backup to restore:</p>
+                <select id="backupSelect" style="width: 100%; padding: 8px; margin: 15px 0; background: #1e1e2e; color: #e0e0e0; border: 1px solid rgba(100, 200, 255, 0.3); border-radius: 4px;">
+                    <option value="">Loading backups...</option>
+                </select>
+                <div style="margin: 15px 0;">
+                    <input type="checkbox" id="confirmRestore"> <label for="confirmRestore" style="display: inline;">Execute restore (not preview)</label>
+                </div>
+                <p class="warning" style="margin-top: 15px;">⚠️ Preview mode is the default. Check the box above to execute the restore.</p>
+            </div>
+            <div class="modal-footer">
+                <button onclick="closeRestoreModal()" class="secondary">Cancel</button>
+                <button onclick="performRestore()">Restore</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Container Modal -->
+    <div id="containerModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">Container Configuration</div>
+            <div class="modal-body">
+                <p>Enter container ID to view configuration:</p>
+                <input type="text" id="containerInput" placeholder="e.g., 101 (Ollama), 105 (Tdarr), etc." style="width: 100%; padding: 8px; margin: 15px 0; background: #1e1e2e; color: #e0e0e0; border: 1px solid rgba(100, 200, 255, 0.3); border-radius: 4px;">
+                <p style="font-size: 12px; color: #888; margin-top: 10px;">Common containers: 101 (Ollama), 105 (Tdarr), 100 (Docker), 200 (ServARR), 300 (Vault), etc.</p>
+            </div>
+            <div class="modal-footer">
+                <button onclick="closeContainerModal()" class="secondary">Cancel</button>
+                <button onclick="viewContainer()">View Config</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="configuration.js"></script>
+</body>
+</html>

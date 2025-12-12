@@ -1,0 +1,300 @@
+#!/bin/bash
+#
+# Jarvis GitHub Integration CLI
+# Provides command-line interface for GitHub operations
+#
+# Usage: jarvis-github [COMMAND] [OPTIONS]
+#
+
+set -e
+
+# Configuration
+JARVIS_GITHUB_API="http://localhost:3000/api/github"
+GITHUB_TOKEN="${GITHUB_TOKEN:-}"
+SYNC_STATE_FILE="/root/.jarvis_github/issue-sync-state.json"
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+NC='\033[0m' # No Color
+
+# Helper functions
+log_info() {
+  echo -e "${BLUE}ℹ️  $1${NC}"
+}
+
+log_success() {
+  echo -e "${GREEN}✅ $1${NC}"
+}
+
+log_error() {
+  echo -e "${RED}❌ $1${NC}"
+}
+
+log_warn() {
+  echo -e "${YELLOW}⚠️  $1${NC}"
+}
+
+show_usage() {
+  cat << EOF
+${BLUE}Jarvis GitHub Integration CLI${NC}
+
+Provides configuration backup and task synchronization with GitHub.
+
+${BLUE}Commands:${NC}
+  status              Show GitHub integration status
+  sync                Manually sync configurations to GitHub
+  auth                Configure GitHub CLI authentication
+  sync-task <id>      Sync specific task to GitHub Issue
+  import-issues       Import GitHub Issues as Jarvis Tasks
+  restore <ref>       Restore configurations from GitHub
+  help                Show this help message
+
+${BLUE}Examples:${NC}
+  jarvis-github status
+  jarvis-github sync
+  jarvis-github auth
+  jarvis-github sync-task TASK-1764812337
+  jarvis-github import-issues
+  jarvis-github restore origin/main
+
+${BLUE}Environment Variables:${NC}
+  GITHUB_TOKEN       GitHub personal access token (optional)
+
+EOF
+}
+
+# Check if GitHub CLI is authenticated
+check_gh_auth() {
+  if ! gh auth status >/dev/null 2>&1; then
+    log_error "GitHub CLI not authenticated"
+    log_info "Run: gh auth login"
+    return 1
+  fi
+  return 0
+}
+
+# Check if Jarvis web API is running
+check_jarvis_api() {
+  if ! curl -s "$JARVIS_GITHUB_API/status" >/dev/null 2>&1; then
+    log_error "Jarvis web API not responding at $JARVIS_GITHUB_API"
+    log_info "Make sure: cd /root/jarvis-cli-web && npm install && npm start"
+    return 1
+  fi
+  return 0
+}
+
+# Get GitHub integration status
+github_status() {
+  log_info "Checking GitHub integration status..."
+
+  if ! check_jarvis_api; then
+    return 1
+  fi
+
+  local status=$(curl -s "$JARVIS_GITHUB_API/status")
+  echo ""
+  echo "$status" | jq '.'
+  echo ""
+
+  # Show last sync time
+  if [ -f "/var/log/jarvis-github-sync.log" ]; then
+    log_info "Last sync attempts:"
+    tail -n 3 /var/log/jarvis-github-sync.log | sed 's/^/  /'
+  fi
+}
+
+# Manually sync configurations to GitHub
+github_sync() {
+  log_info "Starting configuration backup to GitHub..."
+
+  if ! check_jarvis_api; then
+    return 1
+  fi
+
+  if ! check_gh_auth; then
+    return 1
+  fi
+
+  echo ""
+  local response=$(curl -s -X POST "$JARVIS_GITHUB_API/sync")
+
+  if echo "$response" | jq -e '.success' >/dev/null 2>&1; then
+    log_success "Configuration backup completed"
+    echo "$response" | jq '.message, .filesCount'
+
+    # Show which files were synced
+    if echo "$response" | jq -e '.files' >/dev/null 2>&1; then
+      log_info "Files synced:"
+      echo "$response" | jq -r '.files[]' | sed 's/^/  • /'
+    fi
+  else
+    log_error "Backup failed"
+    echo "$response" | jq '.'
+    return 1
+  fi
+}
+
+# Configure GitHub authentication
+github_auth() {
+  log_info "Opening GitHub CLI authentication..."
+  gh auth login
+
+  if gh auth status >/dev/null 2>&1; then
+    log_success "GitHub CLI authenticated successfully"
+
+    # Export token for later use
+    local token=$(gh auth token)
+    log_info "Saving token to /root/.jarvis_github/.env"
+    echo "GITHUB_TOKEN=$token" > /root/.jarvis_github/.env
+    chmod 600 /root/.jarvis_github/.env
+    log_success "Token saved (permissions: 600)"
+  else
+    log_error "GitHub authentication failed"
+    return 1
+  fi
+}
+
+# Sync a specific task to GitHub Issue
+sync_task() {
+  local task_id="$1"
+
+  if [ -z "$task_id" ]; then
+    log_error "Task ID required"
+    echo "Usage: jarvis-github sync-task <TASK-ID>"
+    return 1
+  fi
+
+  log_info "Syncing task $task_id to GitHub..."
+
+  if ! check_jarvis_api; then
+    return 1
+  fi
+
+  local response=$(curl -s -X POST "$JARVIS_GITHUB_API/sync-task" \
+    -H "Content-Type: application/json" \
+    -d "{\"task_id\": \"$task_id\"}")
+
+  if echo "$response" | jq -e '.number' >/dev/null 2>&1; then
+    local issue_num=$(echo "$response" | jq -r '.number')
+    local issue_url=$(echo "$response" | jq -r '.html_url')
+    log_success "Task synced to GitHub Issue #$issue_num"
+    log_info "View at: $issue_url"
+  else
+    log_error "Failed to sync task"
+    echo "$response" | jq '.'
+    return 1
+  fi
+}
+
+# Import GitHub Issues as Jarvis Tasks
+import_issues() {
+  log_info "Importing GitHub Issues as Jarvis Tasks..."
+
+  if ! check_jarvis_api; then
+    return 1
+  fi
+
+  local response=$(curl -s -X POST "$JARVIS_GITHUB_API/import-issues")
+
+  if echo "$response" | jq -e '.imported' >/dev/null 2>&1; then
+    local imported=$(echo "$response" | jq -r '.imported // 0')
+    local updated=$(echo "$response" | jq -r '.updated // 0')
+    local errors=$(echo "$response" | jq -r '.errors | length')
+
+    log_success "Import completed"
+    echo "  📥 Imported: $imported new tasks"
+    echo "  🔄 Updated:  $updated existing tasks"
+    echo "  ❌ Errors:   $errors"
+
+    if [ "$errors" -gt 0 ]; then
+      log_warn "Some issues had errors:"
+      echo "$response" | jq -r '.errors[]' | sed 's/^/  • /'
+    fi
+  else
+    log_error "Failed to import issues"
+    echo "$response" | jq '.'
+    return 1
+  fi
+}
+
+# Restore configurations from GitHub
+restore_configs() {
+  local ref="${1:-origin/main}"
+
+  log_warn "This will restore configuration files from: $ref"
+  echo ""
+  read -p "Are you sure? (yes/no): " confirm
+
+  if [ "$confirm" != "yes" ]; then
+    log_info "Restore cancelled"
+    return 0
+  fi
+
+  log_info "Pulling latest from $ref..."
+  git -C /root/havok-cluster-repo pull
+
+  log_info "Restoring configurations..."
+
+  # Restore documentation
+  if [ -f "/root/havok-cluster-repo/documentation/.jarvis_cluster_knowledge.md" ]; then
+    cp /root/havok-cluster-repo/documentation/.jarvis_cluster_knowledge.md /root/
+    log_success "Restored .jarvis_cluster_knowledge.md"
+  fi
+
+  if [ -f "/root/havok-cluster-repo/documentation/.jarvis_audit_latest.md" ]; then
+    cp /root/havok-cluster-repo/documentation/.jarvis_audit_latest.md /root/
+    log_success "Restored .jarvis_audit_latest.md"
+  fi
+
+  # Restore configs (if user confirms)
+  read -p "Restore Proxmox configs (containers/VMs)? (yes/no): " restore_pve
+
+  if [ "$restore_pve" = "yes" ]; then
+    log_warn "Restoring Proxmox configs - ensure cluster is idle!"
+
+    if [ -d "/root/havok-cluster-repo/configs/containers/" ]; then
+      cp /root/havok-cluster-repo/configs/containers/*.conf /etc/pve/lxc/ 2>/dev/null || true
+      log_success "Restored container configs"
+    fi
+
+    if [ -d "/root/havok-cluster-repo/configs/vms/" ]; then
+      cp /root/havok-cluster-repo/configs/vms/*.conf /etc/pve/qemu-server/ 2>/dev/null || true
+      log_success "Restored VM configs"
+    fi
+  fi
+
+  log_success "Restore completed"
+}
+
+# Main dispatcher
+case "${1:-}" in
+  status)
+    github_status
+    ;;
+  sync)
+    github_sync
+    ;;
+  auth)
+    github_auth
+    ;;
+  sync-task)
+    sync_task "$2"
+    ;;
+  import-issues)
+    import_issues
+    ;;
+  restore)
+    restore_configs "$2"
+    ;;
+  help|--help|-h)
+    show_usage
+    exit 0
+    ;;
+  *)
+    show_usage
+    exit 1
+    ;;
+esac

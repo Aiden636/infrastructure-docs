@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+  jarvis-cli-web:
+    build: .
+    container_name: jarvis-cli-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+    volumes:
+      - /root/.jarvis_ai_hub:/root/.jarvis_ai_hub:ro
+      - /root/.jarvis_docs:/root/.jarvis_docs
+      - /root/bin/jarvis-ai-hub:/usr/local/bin/jarvis-ai-hub:ro
+    restart: unless-stopped
+    networks:
+      - default
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+networks:
+  default:
+    driver: bridge

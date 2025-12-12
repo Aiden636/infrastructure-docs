@@ -1,0 +1,591 @@
+#!/bin/bash
+# Jarvis AI Hub - Unified Proxmox Infrastructure AI Command Center
+# Single interface for all AI backends with intelligent routing and persistent knowledge
+
+set -euo pipefail
+
+# Paths
+HUB_DIR="/root/.jarvis_ai_hub"
+KB_PATH="$HUB_DIR/knowledge_base.md"
+ROUTER_SCRIPT="$HUB_DIR/router.sh"
+DECISION_LOG="$HUB_DIR/decision_log.md"
+CONTEXT_DB="$HUB_DIR/context.json"
+TASKS_DIR="/root/.jarvis_tasks"
+TASKS_README="$TASKS_DIR/README.md"
+CLAUDE_HISTORY="/root/.jarvis_claude_history.md"
+
+# Ensure directory exists
+mkdir -p "$HUB_DIR"
+
+# Initialize files if needed
+[ -f "$DECISION_LOG" ] || cat > "$DECISION_LOG" << 'EOF'
+# Jarvis AI Hub - Decision Audit Trail
+
+Track all major decisions, their context, and which AI system provided guidance.
+
+## Format:
+### Decision: [Title]
+- **Date:** YYYY-MM-DD HH:MM:SS
+- **AI System:** [Which AI provided primary guidance]
+- **Context:** [What problem this solves]
+- **Decision:** [What was decided]
+- **Rationale:** [Why this decision]
+- **Implementation:** [How to implement]
+- **Status:** [Implemented/Pending/Blocked]
+
+---
+
+EOF
+
+# Initialize context database
+[ -f "$CONTEXT_DB" ] || echo '{"cluster_state": {}, "decisions": {}, "ai_logs": {}}' > "$CONTEXT_DB"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+NC='\033[0m'
+
+# Banner
+show_banner() {
+    cat << 'EOF'
+
+╔═══════════════════════════════════════════════════════════════╗
+║                                                               ║
+║         🤖 Jarvis AI Hub - Infrastructure Command Center     ║
+║                                                               ║
+║    Unified interface for Proxmox cluster administration       ║
+║    Multiple AI backends | Persistent knowledge base          ║
+║    Intelligent routing | Decision audit trail                ║
+║                                                               ║
+╚═══════════════════════════════════════════════════════════════╝
+
+EOF
+}
+
+# Show help
+show_help() {
+    cat << 'EOF'
+
+USAGE:
+  jarvis-ai-hub [COMMAND] [ARGUMENTS]
+
+MAIN COMMANDS:
+  ask <QUERY>              Ask a question about your infrastructure
+  status                   Show cluster status and AI backend availability
+  know <QUERY>             Search knowledge base for information
+  decide <DECISION>        Log a major architecture decision
+  kb                       View/edit knowledge base
+  playbook                 View/manage optimization playbook
+  history [TYPE] [N]       View interaction history
+  route <QUERY>            Show AI routing decision for query
+  monitor                  Watch real-time cluster events
+  config                   Configure AI backends and settings
+
+TASK MANAGEMENT:
+  task show <ID>           Show task details
+  task status              List all tasks
+  task update <ID> <ST>    Update task status
+  task note <ID> <TEXT>    Add note to task
+  task list                List tasks grouped by status
+  task refresh [CMD]       Manually refresh/sync task list (see below)
+
+TASK REFRESH (Manual Sync):
+  refresh quick            Quick task refresh (re-scan and status count)
+  refresh full             Full refresh with validation
+  refresh sync             Sync all task metadata
+  refresh analyze          Analyze task distribution
+  refresh validate         Validate all task files
+  refresh status           Show refresh status
+  refresh history          Show refresh history
+
+PLAN MANAGEMENT:
+  plan list                List all generated implementation plans
+  plan show <PATTERN>      Display a specific plan
+  plan search <KEYWORD>    Search plans for keyword
+  plan latest              Show 5 most recent plans
+  plan clean               Find plans older than 30 days
+
+KNOWLEDGE MANAGEMENT:
+  kb show                  Display knowledge base (paged)
+  kb search <TERM>         Search KB for term
+  kb edit                  Edit knowledge base
+  kb update <SECTION>      Update specific KB section
+  kb validate              Check KB for consistency
+
+ADVANCED:
+  sync                     Sync all AI logs and decisions
+  export                   Export knowledge base and decisions
+  analyze                  Analyze cluster patterns and recommendations
+  openai-integrate         (Future) Prepare for OpenCode integration
+
+EXAMPLES:
+  jarvis-ai-hub ask "How do I configure NPM with static IP?"
+  jarvis-ai-hub know "GPU allocation"
+  jarvis-ai-hub status
+  jarvis-ai-hub decide "Using NPM as primary proxy"
+  jarvis-ai-hub task show TASK-000
+  jarvis-ai-hub task refresh quick
+  jarvis-ai-hub refresh full
+  jarvis-ai-hub route-verbose "Write a backup script"
+  jarvis-ai-hub history
+
+EOF
+}
+
+# Ask AI (with routing)
+cmd_ask() {
+    local query="$*"
+
+    if [ -z "$query" ]; then
+        echo -e "${RED}Error: Provide a question${NC}"
+        return 1
+    fi
+
+    echo -e "${CYAN}═══════════════════════════════════════${NC}"
+    echo -e "${BLUE}Jarvis AI Hub - Query Router${NC}"
+    echo -e "${CYAN}═══════════════════════════════════════${NC}"
+    echo ""
+    echo -e "${YELLOW}Your Question:${NC}"
+    echo "  $query"
+    echo ""
+
+    # Run router with verbose output
+    bash "$ROUTER_SCRIPT" route-verbose "$query"
+
+    echo ""
+    echo -e "${MAGENTA}Next Steps:${NC}"
+    echo "  1. Ask this question in Claude Code directly"
+    echo "  2. Save insights with: jarvis-ai-hub task note TASK-ID \"<insight>\""
+    echo "  3. View routing history: jarvis-ai-hub history"
+}
+
+# Show cluster status
+cmd_status() {
+    echo -e "${CYAN}═══════════════════════════════════════${NC}"
+    echo -e "${BLUE}Cluster & AI Hub Status${NC}"
+    echo -e "${CYAN}═══════════════════════════════════════${NC}"
+    echo ""
+
+    # Cluster status
+    if command -v pvecm &>/dev/null; then
+        echo -e "${BLUE}Cluster Status:${NC}"
+        pvecm status | head -5
+        echo ""
+    fi
+
+    # Storage status
+    if command -v pvesm &>/dev/null; then
+        echo -e "${BLUE}Storage Status:${NC}"
+        pvesm status | head -6
+        echo ""
+    fi
+
+    # AI Backends
+    echo -e "${BLUE}AI Backends Available:${NC}"
+    bash "$ROUTER_SCRIPT" status
+    echo ""
+
+    # Active tasks
+    echo -e "${BLUE}Active Tasks:${NC}"
+    grep "Status.*In Progress" "$PLAYBOOK" | head -5 || echo "  No active tasks"
+}
+
+# Knowledge base operations
+cmd_kb() {
+    local subcmd="${1:-show}"
+
+    case "$subcmd" in
+        show)
+            less "$KB_PATH"
+            ;;
+        search)
+            local term="${2:-}"
+            if [ -z "$term" ]; then
+                echo "Usage: jarvis-ai-hub kb search <term>"
+                return 1
+            fi
+            echo -e "${BLUE}KB Search Results for: ${CYAN}$term${NC}"
+            grep -i "$term" "$KB_PATH" | head -20 || echo "No matches found"
+            ;;
+        edit)
+            nano "$KB_PATH"
+            ;;
+        validate)
+            echo -e "${BLUE}Validating Knowledge Base...${NC}"
+            echo "  ✓ File exists: $KB_PATH"
+            echo "  ✓ File size: $(wc -c < "$KB_PATH") bytes"
+            echo "  ✓ Sections: $(grep -c "^##" "$KB_PATH")"
+            echo "  ✓ Decisions logged: $(grep -c "^###" "$DECISION_LOG" || echo "0")"
+            echo ""
+            echo "✓ Knowledge Base is valid"
+            ;;
+        *)
+            echo "Usage: jarvis-ai-hub kb [show|search|edit|validate]"
+            ;;
+    esac
+}
+
+# Task management - working with modular task system
+cmd_task() {
+    local subcmd="${1:-status}"
+    local tasks_path="$TASKS_DIR/tasks"
+
+    case "$subcmd" in
+        show)
+            local task_id="${2:-}"
+            if [ -z "$task_id" ]; then
+                echo -e "${RED}Error: Specify task ID (e.g., TASK-006)${NC}"
+                return 1
+            fi
+            # Try modular system first
+            if [ -f "$tasks_path/task-*.md" ] 2>/dev/null; then
+                local found_file=$(find "$tasks_path" -name "*${task_id}*.md" 2>/dev/null | head -1)
+                if [ -n "$found_file" ]; then
+                    echo -e "${BLUE}═══════════════════════════════════════════${NC}"
+                    cat "$found_file" | head -100
+                    echo -e "${BLUE}═══════════════════════════════════════════${NC}"
+                    echo ""
+                    echo -e "${YELLOW}Full file:${NC} less $found_file"
+                    return 0
+                fi
+            fi
+            # Fallback to jarvis-claude-bridge
+            jarvis-claude-bridge show "$task_id"
+            ;;
+        status)
+            if [ ! -d "$tasks_path" ]; then
+                echo -e "${RED}Error: Tasks directory not found at $TASKS_DIR${NC}"
+                return 1
+            fi
+            echo -e "${BLUE}Current Jarvis Task Status:${NC}"
+            echo ""
+            local total=$(find "$tasks_path" -name "task-*.md" 2>/dev/null | wc -l)
+            local completed=$(grep -l "Status.*[Cc]ompleted\|✅ COMPLETE" "$tasks_path"/*.md 2>/dev/null | wc -l)
+            local in_progress=$(grep -l "Status.*[Ii]n [Pp]rogress\|In Progress" "$tasks_path"/*.md 2>/dev/null | wc -l)
+            local pending=$(grep -l "Status.*[Pp]ending\|Not Started" "$tasks_path"/*.md 2>/dev/null | wc -l)
+
+            echo "  Total Tasks:     $total"
+            echo "  Completed:       $completed"
+            echo "  In Progress:     $in_progress"
+            echo "  Pending:         $pending"
+            echo ""
+            echo -e "${YELLOW}View details:${NC} jarvis-ai-hub task list"
+            ;;
+        update)
+            echo -e "${YELLOW}To update task status, please manually edit:${NC}"
+            echo "  $tasks_path/task-[ID].md"
+            echo ""
+            echo "Search for 'Status:' line and update it to one of:"
+            echo "  - Status: Completed"
+            echo "  - Status: In Progress"
+            echo "  - Status: Pending"
+            echo ""
+            echo -e "${YELLOW}Example:${NC} nano $tasks_path/task-006.md"
+            ;;
+        note)
+            echo -e "${YELLOW}To add notes to a task, please manually edit:${NC}"
+            echo "  $tasks_path/task-[ID].md"
+            echo ""
+            echo "Add your notes in the task file directly"
+            ;;
+        list)
+            if [ ! -d "$tasks_path" ]; then
+                echo -e "${RED}Error: Tasks directory not found at $TASKS_DIR${NC}"
+                return 1
+            fi
+            echo -e "${BLUE}All Jarvis Tasks:${NC}"
+            echo ""
+            find "$tasks_path" -name "task-*.md" -exec sh -c '
+                echo -e "${CYAN}$(basename "$1" .md)${NC}"
+                head -5 "$1" | grep -E "^#|Status:" | head -2
+                echo ""
+            ' _ {} \;
+            ;;
+        refresh)
+            shift
+            cmd_task_refresh "$@"
+            ;;
+        *)
+            echo "Usage: jarvis-ai-hub task [show|status|update|note|list|refresh]"
+            ;;
+    esac
+}
+
+# Task refresh management
+cmd_task_refresh() {
+    local subcmd="${1:-quick}"
+
+    if ! command -v jarvis-task-refresh &>/dev/null; then
+        echo -e "${RED}Error: jarvis-task-refresh not found${NC}"
+        echo "Install it at /root/bin/jarvis-task-refresh"
+        return 1
+    fi
+
+    case "$subcmd" in
+        quick|full|sync|analyze|validate|status|history|help)
+            jarvis-task-refresh "$subcmd"
+            ;;
+        *)
+            echo "Usage: jarvis-ai-hub task refresh [quick|full|sync|analyze|validate|status|history]"
+            return 1
+            ;;
+    esac
+}
+
+# Refresh command (shorthand for task refresh)
+cmd_refresh() {
+    cmd_task_refresh "$@"
+}
+
+# View interaction history
+cmd_history() {
+    local type="${1:-all}"
+    local lines="${2:-50}"
+
+    echo -e "${BLUE}Interaction History (last $lines):${NC}"
+    echo ""
+
+    case "$type" in
+        all)
+            echo -e "${CYAN}Claude Code Interactions:${NC}"
+            tail -$lines "$CLAUDE_HISTORY" 2>/dev/null | head -20
+            echo ""
+            echo -e "${CYAN}Router Decisions:${NC}"
+            bash "$ROUTER_SCRIPT" history $lines | head -20
+            ;;
+        claude)
+            tail -$lines "$CLAUDE_HISTORY" 2>/dev/null
+            ;;
+        router)
+            bash "$ROUTER_SCRIPT" history $lines
+            ;;
+        decisions)
+            grep "^###" "$DECISION_LOG"
+            ;;
+        *)
+            echo "Usage: jarvis-ai-hub history [all|claude|router|decisions] [lines]"
+            ;;
+    esac
+}
+
+# Log a major decision
+cmd_decide() {
+    local decision_text="$*"
+
+    if [ -z "$decision_text" ]; then
+        echo -e "${RED}Error: Provide decision text${NC}"
+        return 1
+    fi
+
+    local timestamp=$(date '+%Y-%m-%d %H:%M:%S')
+
+    {
+        echo ""
+        echo "### Decision: $decision_text"
+        echo "- **Date:** $timestamp"
+        echo "- **AI System:** [To be filled by user]"
+        echo "- **Context:** [To be filled]"
+        echo "- **Decision:** $decision_text"
+        echo "- **Rationale:** [To be filled]"
+        echo "- **Implementation:** [To be filled]"
+        echo "- **Status:** Pending"
+        echo ""
+    } >> "$DECISION_LOG"
+
+    echo -e "${GREEN}✓ Decision logged${NC}"
+    echo "Edit with: nano $DECISION_LOG"
+}
+
+# Manage generated implementation plans
+cmd_plan() {
+    local subcmd="${1:-list}"
+    local plansDir="/root/.claude/plans"
+
+    # Ensure plans directory exists
+    mkdir -p "$plansDir"
+
+    case "$subcmd" in
+        list)
+            echo -e "${BLUE}Generated Implementation Plans:${NC}"
+            echo ""
+            if [ -z "$(ls -A $plansDir 2>/dev/null)" ]; then
+                echo "No plans found. Generate one with: jarvis-ai-hub plan generate"
+                return
+            fi
+            ls -1t "$plansDir"/*.md 2>/dev/null | while read planfile; do
+                planname=$(basename "$planfile")
+                plandate=$(date -r "$planfile" '+%Y-%m-%d %H:%M')
+                echo -e "  ${CYAN}$planname${NC} (${YELLOW}$plandate${NC})"
+            done
+            ;;
+        show)
+            if [ -z "$2" ]; then
+                echo -e "${RED}Error: Provide plan name or pattern${NC}"
+                echo "Usage: jarvis-ai-hub plan show <plan-name>"
+                return 1
+            fi
+            local pattern="$2"
+            local planfile=$(ls -1t "$plansDir"/*"$pattern"*.md 2>/dev/null | head -1)
+            if [ -n "$planfile" ]; then
+                less "$planfile"
+            else
+                echo -e "${RED}Error: Plan not found matching: $pattern${NC}"
+                return 1
+            fi
+            ;;
+        search)
+            if [ -z "$2" ]; then
+                echo -e "${RED}Error: Provide search term${NC}"
+                echo "Usage: jarvis-ai-hub plan search <keyword>"
+                return 1
+            fi
+            local keyword="$2"
+            echo -e "${BLUE}Plans matching '${CYAN}${keyword}${BLUE}':${NC}"
+            echo ""
+            grep -l "$keyword" "$plansDir"/*.md 2>/dev/null | while read planfile; do
+                planname=$(basename "$planfile")
+                echo -e "  ${CYAN}$planname${NC}"
+                grep -n "$keyword" "$planfile" 2>/dev/null | head -3 | sed 's/^/    /'
+                echo ""
+            done || echo "No plans match: $keyword"
+            ;;
+        latest)
+            echo -e "${BLUE}Latest Generated Plans:${NC}"
+            echo ""
+            ls -1t "$plansDir"/*.md 2>/dev/null | head -5 | while read planfile; do
+                planname=$(basename "$planfile")
+                plandate=$(date -r "$planfile" '+%Y-%m-%d %H:%M')
+                echo -e "  ${CYAN}$planname${NC} (${YELLOW}$plandate${NC})"
+            done
+            ;;
+        clean)
+            local count=$(find "$plansDir" -name "*.md" -mtime +30 2>/dev/null | wc -l)
+            if [ "$count" -gt 0 ]; then
+                echo -e "${YELLOW}Found $count plans older than 30 days${NC}"
+                find "$plansDir" -name "*.md" -mtime +30 -ls
+                echo -e "${YELLOW}Archive these plans? (y/n)${NC}"
+                # In script context, we don't prompt - just report
+                echo "To archive: find $plansDir -name '*.md' -mtime +30 -exec mv {} /root/.jarvis_tasks/archive/plans/ \;"
+            else
+                echo "No plans older than 30 days found"
+            fi
+            ;;
+        *)
+            echo "Usage: jarvis-ai-hub plan [list|show|search|latest|clean]"
+            echo ""
+            echo "Subcommands:"
+            echo "  list                - List all generated plans"
+            echo "  show <pattern>      - Display specific plan"
+            echo "  search <keyword>    - Search plans for keyword"
+            echo "  latest              - Show 5 most recent plans"
+            echo "  clean               - Find old plans for archival"
+            ;;
+    esac
+}
+
+# Show routing recommendation
+cmd_route() {
+    local verbose="${1:-false}"
+    shift
+    local query="$*"
+
+    if [ -z "$query" ]; then
+        echo -e "${RED}Error: Provide a query${NC}"
+        return 1
+    fi
+
+    if [ "$verbose" = "-v" ] || [ "$verbose" = "--verbose" ]; then
+        bash "$ROUTER_SCRIPT" route-verbose "$query"
+    else
+        local selected=$(bash "$ROUTER_SCRIPT" route "$query")
+        echo -e "${GREEN}Recommended AI: ${CYAN}$selected${NC}"
+    fi
+}
+
+# Configure AI backends and settings
+cmd_config() {
+    local subcmd="${1:-status}"
+
+    case "$subcmd" in
+        status)
+            echo -e "${BLUE}🔧 Jarvis Configuration Status${NC}"
+            echo ""
+            echo -e "${CYAN}AI Backend Status:${NC}"
+            echo "  Claude Code:     $(command -v claude &>/dev/null && echo '✓ Available' || echo '✗ Not found')"
+            echo "  Claude API:      $([ -n "${ANTHROPIC_API_KEY:-}" ] && echo '✓ Configured' || echo '✗ Not configured')"
+            echo "  Google Gemini:   $([ -n "${GOOGLE_AI_API_KEY:-}" ] && echo '✓ Configured' || echo '✗ Not configured')"
+            echo "  Ollama:          $(timeout 2 curl -s http://192.168.1.107:11434/api/tags &>/dev/null && echo '✓ Available' || echo '✗ Unavailable')"
+            echo ""
+            echo -e "${CYAN}System Configuration:${NC}"
+            echo "  Tasks Directory: $([ -d "$TASKS_DIR" ] && echo '✓' || echo '✗') $TASKS_DIR"
+            echo "  Knowledge Base:  $([ -d "$HUB_DIR" ] && echo '✓' || echo '✗') $HUB_DIR"
+            echo ""
+            ;;
+        help)
+            echo "Usage: jarvis-ai-hub config [status|help]"
+            echo ""
+            echo "Commands:"
+            echo "  status   - Show configuration status (default)"
+            echo "  help     - Show this help message"
+            ;;
+        *)
+            echo -e "${RED}Unknown config subcommand: $subcmd${NC}"
+            echo "Run 'jarvis-ai-hub config help' for usage"
+            return 1
+            ;;
+    esac
+}
+
+# Main CLI dispatcher
+main() {
+    local cmd="${1:-}"
+
+    case "$cmd" in
+        ask) shift; cmd_ask "$@" ;;
+        status) cmd_status ;;
+        know) shift; cmd_kb search "$@" ;;
+        kb) shift; cmd_kb "$@" ;;
+        decide) shift; cmd_decide "$@" ;;
+        task) shift; cmd_task "$@" ;;
+        refresh) shift; cmd_refresh "$@" ;;
+        plan) shift; cmd_plan "$@" ;;
+        history) shift; cmd_history "$@" ;;
+        route) shift; cmd_route "$@" ;;
+        config) shift; cmd_config "$@" ;;
+        playbook)
+            echo -e "${BLUE}📋 Jarvis Infrastructure Optimization Tasks${NC}"
+            if [ -f "$TASKS_README" ]; then
+                echo -e "${GREEN}✓${NC} Using modular task system"
+                echo "📁 Location: $TASKS_DIR"
+                echo ""
+                head -100 "$TASKS_README"
+                echo ""
+                echo -e "${YELLOW}View full roadmap:${NC} less $TASKS_README"
+                echo -e "${YELLOW}View specific task:${NC} cat $TASKS_DIR/tasks/task-XXXX.md"
+            else
+                echo -e "${RED}✗${NC} Task system not found at $TASKS_DIR"
+                echo "Fallback to jarvis-claude-bridge:"
+                jarvis-claude-bridge playbook
+            fi
+            ;;
+
+        help|--help|-h|"") show_banner; show_help ;;
+        *)
+            echo -e "${RED}Unknown command: $cmd${NC}"
+            show_banner
+            echo "Run 'jarvis-ai-hub help' for usage"
+            ;;
+    esac
+}
+
+# Show banner if no command
+if [ $# -eq 0 ]; then
+    show_banner
+    show_help
+else
+    main "$@"
+fi

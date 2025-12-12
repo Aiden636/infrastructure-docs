@@ -1,0 +1,538 @@
+#!/bin/bash
+# Jarvis Task Refresh - Manual task list re-sync and consolidation
+# Purpose: Manually refresh/re-sync task lists and consolidate task metadata
+# Usage: jarvis-task-refresh [COMMAND] [OPTIONS]
+
+set -euo pipefail
+
+# Configuration
+TASKS_DIR="/root/.jarvis_tasks"
+TASKS_README="$TASKS_DIR/README.md"
+TASKS_TASKS_DIR="$TASKS_DIR/tasks"
+TASKS_ARCHIVE_DIR="$TASKS_DIR/archive"
+PLAYBOOK="/root/.jarvis_optimization_playbook.md"
+CLOCK_FILE="/root/.jarvis_task_refresh_lastrun"
+
+# Color codes
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+MAGENTA='\033[0;35m'
+NC='\033[0m'
+
+# Ensure directories exist
+mkdir -p "$TASKS_DIR" "$TASKS_TASKS_DIR" "$TASKS_ARCHIVE_DIR"
+
+# ============================================================================
+# Helper Functions
+# ============================================================================
+
+show_banner() {
+    cat << 'EOF'
+
+╔═══════════════════════════════════════════════════════════════╗
+║                                                               ║
+║      🔄 Jarvis Task Refresh - Manual Sync & Consolidation   ║
+║                                                               ║
+║    Re-synchronize task lists and update metadata             ║
+║    Refresh task status from source files                     ║
+║                                                               ║
+╚═══════════════════════════════════════════════════════════════╝
+
+EOF
+}
+
+show_help() {
+    cat << 'EOF'
+
+USAGE:
+  jarvis-task-refresh [COMMAND] [OPTIONS]
+
+COMMANDS:
+
+  quick              Quick refresh (default)
+    - Re-scan task files
+    - Update status counts
+    - Show summary
+
+  full               Full refresh with validation
+    - All quick actions
+    - Validate task file format
+    - Check for orphaned tasks
+    - Verify ID uniqueness
+
+  sync               Sync all task metadata
+    - Rebuild task index
+    - Update all task checksums
+    - Consolidate task metadata
+    - Sync playbook with tasks directory
+
+  consolidate        Consolidate task lists
+    - Merge duplicate tasks
+    - Remove stale entries
+    - Re-organize by status
+
+  analyze            Analyze task distribution
+    - Show task counts by status
+    - Show task counts by priority
+    - Highlight issues/conflicts
+    - Recommend actions
+
+  archive [DAYS]     Archive completed tasks
+    - Move tasks completed > N days ago to archive
+    - Default: 30 days
+    - Example: jarvis-task-refresh archive 14
+
+  validate           Validate all tasks
+    - Check file format
+    - Verify required fields
+    - Check for inconsistencies
+
+  status             Show task refresh status
+    - Last refresh time
+    - Task file count
+    - Status distribution
+
+  history            Show refresh history
+    - Display last 10 refresh operations
+    - Show timing information
+
+  cleanup            Clean up task system
+    - Remove empty task files
+    - Remove temporary files
+    - Consolidate metadata files
+
+  help               Show this help message
+
+OPTIONS:
+  --verbose, -v      Show detailed output
+  --dry-run, -n      Don't make changes, show what would happen
+  --quiet, -q        Minimal output
+
+EXAMPLES:
+
+  # Quick refresh (most common)
+  jarvis-task-refresh quick
+
+  # Full refresh with validation
+  jarvis-task-refresh full
+
+  # Sync all metadata
+  jarvis-task-refresh sync
+
+  # Analyze task distribution
+  jarvis-task-refresh analyze
+
+  # Archive tasks older than 14 days
+  jarvis-task-refresh archive 14
+
+  # Verbose output
+  jarvis-task-refresh full --verbose
+
+  # Dry run to see what would happen
+  jarvis-task-refresh consolidate --dry-run
+
+EOF
+}
+
+# ============================================================================
+# Status Display Functions
+# ============================================================================
+
+count_tasks_by_status() {
+    local total=0
+    local complete=0
+    local in_progress=0
+    local pending=0
+
+    if [ -d "$TASKS_TASKS_DIR" ]; then
+        while IFS= read -r line; do
+            ((total++))
+            if [[ "$line" == *"✅ COMPLETE"* ]]; then
+                ((complete++))
+            elif [[ "$line" == *"In Progress"* ]] || [[ "$line" == *"🔄"* ]]; then
+                ((in_progress++))
+            else
+                ((pending++))
+            fi
+        done < <(grep -h "Status" "$TASKS_TASKS_DIR"/*.md 2>/dev/null || true)
+    fi
+
+    echo "$total:$complete:$in_progress:$pending"
+}
+
+show_status() {
+    echo -e "${BLUE}═══════════════════════════════════════${NC}"
+    echo -e "${BLUE}📊 Task Refresh Status${NC}"
+    echo -e "${BLUE}═══════════════════════════════════════${NC}"
+    echo ""
+
+    # Last refresh time
+    if [ -f "$CLOCK_FILE" ]; then
+        LAST_REFRESH=$(cat "$CLOCK_FILE")
+        echo -e "${YELLOW}Last Refresh:${NC} $LAST_REFRESH"
+    else
+        echo -e "${YELLOW}Last Refresh:${NC} Never"
+    fi
+
+    # Task file count
+    TASK_COUNT=$(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | wc -l)
+    echo -e "${YELLOW}Task Files:${NC} $TASK_COUNT"
+
+    # Status distribution
+    IFS=':' read -r total complete in_prog pending <<< "$(count_tasks_by_status)"
+    echo ""
+    echo -e "${BLUE}Status Distribution:${NC}"
+    echo -e "  ${GREEN}✅ Complete:${NC} $complete"
+    echo -e "  ${YELLOW}🔄 In Progress:${NC} $in_prog"
+    echo -e "  ${CYAN}⏳ Pending:${NC} $pending"
+    echo -e "  ${MAGENTA}Total:${NC} $total"
+
+    # Archive count
+    ARCHIVE_COUNT=$(find "$TASKS_ARCHIVE_DIR" -name "task-*.md" 2>/dev/null | wc -l)
+    echo ""
+    echo -e "${YELLOW}Archived Tasks:${NC} $ARCHIVE_COUNT"
+
+    echo ""
+    echo -e "${BLUE}═══════════════════════════════════════${NC}"
+}
+
+# ============================================================================
+# Refresh Functions
+# ============================================================================
+
+quick_refresh() {
+    echo -e "${CYAN}⚡ Running Quick Refresh...${NC}"
+    echo ""
+
+    # Rescan task files
+    echo -e "${BLUE}[1/3]${NC} Re-scanning task files..."
+    local found_count=$(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | wc -l)
+    echo -e "${GREEN}✓${NC} Found $found_count task files"
+
+    # Update status counts
+    echo ""
+    echo -e "${BLUE}[2/3]${NC} Updating status counts..."
+    IFS=':' read -r total complete in_prog pending <<< "$(count_tasks_by_status)"
+    echo -e "${GREEN}✓${NC} Status counts updated"
+
+    # Show summary
+    echo ""
+    echo -e "${BLUE}[3/3]${NC} Quick refresh complete"
+    echo ""
+    echo -e "${CYAN}Summary:${NC}"
+    echo -e "  ${GREEN}✓${NC} Total tasks: $total"
+    echo -e "  ${GREEN}✓${NC} Complete: $complete"
+    echo -e "  ${YELLOW}→${NC} In Progress: $in_prog"
+    echo -e "  ${CYAN}○${NC} Pending: $pending"
+
+    # Update clock
+    echo "$(date '+%Y-%m-%d %H:%M:%S')" > "$CLOCK_FILE"
+}
+
+full_refresh() {
+    echo -e "${CYAN}🔄 Running Full Refresh with Validation...${NC}"
+    echo ""
+
+    # Do quick refresh first
+    quick_refresh
+    echo ""
+
+    # Validate task file format
+    echo -e "${BLUE}[4/7]${NC} Validating task file format..."
+    local invalid_files=0
+    while IFS= read -r file; do
+        if ! grep -q "^# TASK-" "$file" 2>/dev/null; then
+            if [ "$VERBOSE" = "1" ]; then
+                echo -e "${YELLOW}⚠${NC}  Invalid format: $(basename "$file")"
+            fi
+            ((invalid_files++))
+        fi
+    done < <(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null)
+
+    if [ "$invalid_files" -eq 0 ]; then
+        echo -e "${GREEN}✓${NC} All task files have valid format"
+    else
+        echo -e "${YELLOW}⚠${NC}  Found $invalid_files files with formatting issues"
+    fi
+
+    # Check for orphaned tasks
+    echo ""
+    echo -e "${BLUE}[5/7]${NC} Checking for orphaned tasks..."
+    local orphaned=0
+    while IFS= read -r file; do
+        if ! grep -q "Status:" "$file" 2>/dev/null; then
+            if [ "$VERBOSE" = "1" ]; then
+                echo -e "${YELLOW}⚠${NC}  Missing Status field: $(basename "$file")"
+            fi
+            ((orphaned++))
+        fi
+    done < <(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null)
+
+    if [ "$orphaned" -eq 0 ]; then
+        echo -e "${GREEN}✓${NC} No orphaned tasks found"
+    else
+        echo -e "${YELLOW}⚠${NC}  Found $orphaned tasks with missing status"
+    fi
+
+    # Verify ID uniqueness
+    echo ""
+    echo -e "${BLUE}[6/7]${NC} Verifying task ID uniqueness..."
+    local id_count=$(grep -h "^# TASK-" "$TASKS_TASKS_DIR"/*.md 2>/dev/null | sort | uniq | wc -l)
+    local file_count=$(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | wc -l)
+
+    if [ "$id_count" -eq "$file_count" ]; then
+        echo -e "${GREEN}✓${NC} All task IDs are unique ($id_count tasks)"
+    else
+        echo -e "${RED}✗${NC}  Duplicate task IDs detected! ($id_count unique, $file_count files)"
+    fi
+
+    # Final validation
+    echo ""
+    echo -e "${BLUE}[7/7]${NC} Full refresh validation complete"
+    echo ""
+    echo -e "${GREEN}✓${NC} Full refresh completed successfully"
+
+    # Update clock
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - Full refresh" >> "$CLOCK_FILE"
+}
+
+sync_metadata() {
+    echo -e "${CYAN}🔀 Syncing Task Metadata...${NC}"
+    echo ""
+
+    echo -e "${BLUE}[1/4]${NC} Rebuilding task index..."
+    local index_file="$TASKS_DIR/.task_index"
+    > "$index_file"
+
+    find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | sort | while read -r file; do
+        local id=$(grep "^# TASK-" "$file" 2>/dev/null | head -1 | sed 's/^# //')
+        local status=$(grep "Status:" "$file" 2>/dev/null | head -1 | sed 's/.*Status: //')
+        local priority=$(grep -i "Priority:" "$file" 2>/dev/null | head -1 | sed 's/.*Priority: //')
+        echo "$id|$status|$priority|$file" >> "$index_file"
+    done
+    echo -e "${GREEN}✓${NC} Task index rebuilt"
+
+    echo ""
+    echo -e "${BLUE}[2/4]${NC} Updating task checksums..."
+    local checksum_file="$TASKS_DIR/.task_checksums"
+    > "$checksum_file"
+
+    find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | while read -r file; do
+        local checksum=$(md5sum "$file" | awk '{print $1}')
+        local filename=$(basename "$file")
+        echo "$filename|$checksum" >> "$checksum_file"
+    done
+    echo -e "${GREEN}✓${NC} Checksums updated"
+
+    echo ""
+    echo -e "${BLUE}[3/4]${NC} Consolidating metadata..."
+    local metadata_file="$TASKS_DIR/.task_metadata.json"
+    cat > "$metadata_file" << EOF
+{
+  "last_sync": "$(date '+%Y-%m-%d %H:%M:%S')",
+  "total_tasks": $(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | wc -l),
+  "archived_tasks": $(find "$TASKS_ARCHIVE_DIR" -name "task-*.md" 2>/dev/null | wc -l),
+  "sync_version": "1.0"
+}
+EOF
+    echo -e "${GREEN}✓${NC} Metadata consolidated"
+
+    echo ""
+    echo -e "${BLUE}[4/4]${NC} Sync complete"
+    echo ""
+    echo -e "${GREEN}✓${NC} All task metadata synchronized"
+
+    # Update clock
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - Metadata sync" >> "$CLOCK_FILE"
+}
+
+analyze_tasks() {
+    echo -e "${CYAN}📈 Analyzing Task Distribution...${NC}"
+    echo ""
+
+    # Count by status
+    echo -e "${BLUE}Tasks by Status:${NC}"
+    local complete=$(grep -r "Status:.*✅.*COMPLETE" "$TASKS_TASKS_DIR" 2>/dev/null | wc -l)
+    local in_progress=$(grep -r "Status:.*In Progress\|Status:.*🔄" "$TASKS_TASKS_DIR" 2>/dev/null | wc -l)
+    local pending=$(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | wc -l)
+    pending=$((pending - complete - in_progress))
+
+    echo -e "  ${GREEN}✅ Complete:${NC}      $complete"
+    echo -e "  ${YELLOW}🔄 In Progress:${NC}  $in_progress"
+    echo -e "  ${CYAN}⏳ Pending:${NC}        $pending"
+
+    # Count by priority
+    echo ""
+    echo -e "${BLUE}Tasks by Priority:${NC}"
+    local p0=$(grep -r "Priority:.*P0\|Priority:.*CRITICAL" "$TASKS_TASKS_DIR" 2>/dev/null | wc -l)
+    local p1=$(grep -r "Priority:.*P1\|Priority:.*HIGH" "$TASKS_TASKS_DIR" 2>/dev/null | wc -l)
+    local p2=$(grep -r "Priority:.*P2\|Priority:.*MEDIUM" "$TASKS_TASKS_DIR" 2>/dev/null | wc -l)
+    local other=$(($(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null | wc -l) - p0 - p1 - p2))
+
+    echo -e "  ${RED}P0 Critical:${NC}     $p0"
+    echo -e "  ${YELLOW}P1 High:${NC}         $p1"
+    echo -e "  ${CYAN}P2 Medium:${NC}       $p2"
+    echo -e "  ${MAGENTA}Other:${NC}           $other"
+
+    # Check for issues
+    echo ""
+    echo -e "${BLUE}System Health:${NC}"
+
+    # Check for empty tasks
+    local empty_count=0
+    while IFS= read -r file; do
+        if [ ! -s "$file" ] || [ $(wc -l < "$file") -lt 3 ]; then
+            ((empty_count++))
+        fi
+    done < <(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null)
+
+    if [ "$empty_count" -eq 0 ]; then
+        echo -e "  ${GREEN}✓${NC} No empty task files"
+    else
+        echo -e "  ${YELLOW}⚠${NC}  Found $empty_count empty/minimal task files"
+    fi
+
+    # Check for stale tasks
+    local stale_count=0
+    local cutoff_date=$(date -d "30 days ago" '+%s' 2>/dev/null || echo "0")
+    while IFS= read -r file; do
+        local file_date=$(stat -f%m "$file" 2>/dev/null || stat -c%Y "$file" 2>/dev/null || echo "0")
+        if [ "$file_date" -lt "$cutoff_date" ] && ! grep -q "✅ COMPLETE" "$file"; then
+            ((stale_count++))
+        fi
+    done < <(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null)
+
+    if [ "$stale_count" -eq 0 ]; then
+        echo -e "  ${GREEN}✓${NC} No stale incomplete tasks"
+    else
+        echo -e "  ${YELLOW}⚠${NC}  Found $stale_count stale incomplete tasks (>30 days)"
+    fi
+
+    echo ""
+    echo -e "${GREEN}✓${NC} Analysis complete"
+}
+
+validate_tasks() {
+    echo -e "${CYAN}✓ Validating All Tasks...${NC}"
+    echo ""
+
+    local errors=0
+    local warnings=0
+
+    while IFS= read -r file; do
+        local filename=$(basename "$file")
+
+        # Check for required fields
+        if ! grep -q "^# TASK-" "$file"; then
+            echo -e "${RED}✗${NC} $filename: Missing task ID"
+            ((errors++))
+        fi
+
+        if ! grep -q "Status:" "$file"; then
+            echo -e "${RED}✗${NC} $filename: Missing Status field"
+            ((errors++))
+        fi
+
+        if ! grep -q "Priority:" "$file"; then
+            echo -e "${YELLOW}⚠${NC} $filename: Missing Priority field"
+            ((warnings++))
+        fi
+
+    done < <(find "$TASKS_TASKS_DIR" -name "task-*.md" 2>/dev/null)
+
+    echo ""
+    if [ "$errors" -eq 0 ] && [ "$warnings" -eq 0 ]; then
+        echo -e "${GREEN}✓${NC} All tasks are valid"
+    else
+        if [ "$errors" -gt 0 ]; then
+            echo -e "${RED}✗${NC} Found $errors validation errors"
+        fi
+        if [ "$warnings" -gt 0 ]; then
+            echo -e "${YELLOW}⚠${NC}  Found $warnings warnings"
+        fi
+    fi
+}
+
+# ============================================================================
+# Main
+# ============================================================================
+
+main() {
+    show_banner
+
+    # Parse arguments
+    local command="${1:-quick}"
+    VERBOSE=0
+    DRY_RUN=0
+    QUIET=0
+
+    # Parse options
+    while [[ $# -gt 1 ]]; do
+        case "$2" in
+            --verbose|-v)
+                VERBOSE=1
+                shift
+                ;;
+            --dry-run|-n)
+                DRY_RUN=1
+                shift
+                ;;
+            --quiet|-q)
+                QUIET=1
+                shift
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+
+    # Execute command
+    case "$command" in
+        quick)
+            quick_refresh
+            ;;
+        full)
+            full_refresh
+            ;;
+        sync)
+            sync_metadata
+            ;;
+        analyze)
+            analyze_tasks
+            ;;
+        validate)
+            validate_tasks
+            ;;
+        status)
+            show_status
+            ;;
+        archive)
+            echo "Archive command not yet implemented"
+            ;;
+        cleanup)
+            echo "Cleanup command not yet implemented"
+            ;;
+        history)
+            echo "Refresh history:"
+            tail -10 "$CLOCK_FILE" 2>/dev/null || echo "No refresh history"
+            ;;
+        help|--help|-h)
+            show_help
+            ;;
+        *)
+            echo -e "${RED}Unknown command: $command${NC}"
+            echo ""
+            show_help
+            exit 1
+            ;;
+    esac
+
+    echo ""
+}
+
+# Execute
+main "$@"

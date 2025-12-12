@@ -1,0 +1,430 @@
+#!/bin/bash
+#
+# Jarvis Configuration Manager
+# Unified CLI for Ansible-based cluster configuration management
+# Usage: jarvis config [backup|restore|diff|validate|status|show]
+
+set -euo pipefail
+
+# Configuration
+ANSIBLE_DIR="/root/ansible"
+BACKUP_DIR="/root/.ansible_backups"
+TIMESTAMP=$(date '+%Y%m%d_%H%M%S')
+LOG_FILE="/tmp/jarvis-config_${TIMESTAMP}.log"
+
+# Colors
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# Helper functions
+log_info() {
+    echo -e "${BLUE}ℹ${NC} $*" | tee -a "$LOG_FILE"
+}
+
+log_success() {
+    echo -e "${GREEN}✓${NC} $*" | tee -a "$LOG_FILE"
+}
+
+log_warn() {
+    echo -e "${YELLOW}⚠${NC} $*" | tee -a "$LOG_FILE"
+}
+
+log_error() {
+    echo -e "${RED}✗${NC} $*" | tee -a "$LOG_FILE"
+}
+
+# Display help
+show_help() {
+    cat << 'EOF'
+Jarvis Configuration Manager
+
+USAGE:
+  jarvis config [COMMAND] [OPTIONS]
+
+COMMANDS:
+  backup                 Backup all cluster configurations
+  restore [BACKUP]       Restore from backup (preview without confirm flag)
+  status                 Show configuration status
+  validate               Validate Ansible playbooks and configurations
+  preflight              Run pre-flight checks before deployment
+  diff [CONTAINER]       Show configuration diff for container
+  show [CONTAINER]       Display container configuration details
+  list                   List available backups
+  test                   Test Ansible connectivity
+  check                  Dry-run mode (show changes without applying)
+  help                   Show this help message
+
+BACKUP EXAMPLES:
+  jarvis config backup                    Create backup now
+  ls -la ~/.ansible_backups/              List all backups
+
+RESTORE EXAMPLES:
+  jarvis config restore                   Restore from latest backup (preview)
+  jarvis config restore 20251205_153015   Restore from specific backup
+  jarvis config restore --confirm         Restore from latest (execute)
+  jarvis config restore 20251205_153015 --confirm
+
+CONTAINER INFO:
+  jarvis config show 101                  Show Ollama config
+  jarvis config show 105                  Show Tdarr config
+  jarvis config show all                  Show all containers
+
+OPTIONS:
+  --verbose              Show detailed output
+  --check                Dry-run mode (no changes)
+  --confirm              Execute restore (requires explicit confirmation)
+  --help                 Show this help
+
+CONFIGURATION DIRECTORY:
+  /root/ansible/         Main Ansible directory
+  /root/ansible/playbooks/    Available playbooks
+  /root/ansible/roles/   Container management roles
+
+FOR MORE INFO:
+  cat /root/ansible/QUICK_START.md
+  cat /root/ansible/PLAYBOOK_GUIDE.md
+
+EOF
+}
+
+# Verify Ansible setup
+verify_ansible() {
+    if [ ! -d "$ANSIBLE_DIR" ]; then
+        log_error "Ansible directory not found: $ANSIBLE_DIR"
+        return 1
+    fi
+
+    if ! command -v ansible-playbook &> /dev/null; then
+        log_error "Ansible not installed"
+        return 1
+    fi
+
+    log_success "Ansible setup verified"
+    return 0
+}
+
+# Test connectivity
+test_connectivity() {
+    log_info "Testing Ansible connectivity to all nodes..."
+    cd "$ANSIBLE_DIR" || return 1
+
+    if ansible-playbook playbooks/site.yml 2>&1 | tail -20; then
+        log_success "All nodes connected successfully"
+        return 0
+    else
+        log_error "Connectivity test failed"
+        return 1
+    fi
+}
+
+# Backup configuration
+backup_config() {
+    log_info "Backing up cluster configuration..."
+    cd "$ANSIBLE_DIR" || return 1
+
+    mkdir -p "$BACKUP_DIR"
+
+    if ansible-playbook playbooks/backup_restore.yml \
+        --extra-vars "action=backup" 2>&1 | tee -a "$LOG_FILE"; then
+
+        LATEST_BACKUP=$(ls -td "$BACKUP_DIR"/*/ 2>/dev/null | head -1)
+        log_success "Configuration backed up to: $LATEST_BACKUP"
+
+        echo ""
+        log_info "Backup contents:"
+        ls -lh "$LATEST_BACKUP" | grep -E "(ct-|pve|ceph|MANIFEST)" | tail -10
+
+        return 0
+    else
+        log_error "Backup failed"
+        return 1
+    fi
+}
+
+# List backups
+list_backups() {
+    log_info "Available backups:"
+    echo ""
+
+    if [ ! -d "$BACKUP_DIR" ]; then
+        log_warn "No backups found (directory doesn't exist)"
+        return 1
+    fi
+
+    COUNT=0
+    for backup in $(ls -td "$BACKUP_DIR"/*/ 2>/dev/null); do
+        COUNT=$((COUNT + 1))
+        TIMESTAMP=$(basename "$backup")
+        FILE_COUNT=$(find "$backup" -type f | wc -l)
+        SIZE=$(du -sh "$backup" 2>/dev/null | awk '{print $1}')
+
+        if [ $COUNT -eq 1 ]; then
+            echo -e "${GREEN}►${NC} $TIMESTAMP (LATEST) - $FILE_COUNT files - $SIZE"
+        else
+            echo -e "  $TIMESTAMP - $FILE_COUNT files - $SIZE"
+        fi
+    done
+
+    if [ $COUNT -eq 0 ]; then
+        log_warn "No backups found"
+        return 1
+    fi
+
+    echo ""
+    log_info "Total backups: $COUNT"
+    return 0
+}
+
+# Restore configuration
+restore_config() {
+    local backup_path="${1:-}"
+    local confirm="${2:-}"
+
+    # Find latest backup if not specified
+    if [ -z "$backup_path" ]; then
+        backup_path=$(ls -td "$BACKUP_DIR"/*/ 2>/dev/null | head -1)
+        if [ -z "$backup_path" ]; then
+            log_error "No backups found"
+            return 1
+        fi
+    else
+        # Try to find backup by timestamp
+        if [ ! -d "$backup_path" ]; then
+            backup_path="$BACKUP_DIR/$backup_path"
+        fi
+        if [ ! -d "$backup_path" ]; then
+            log_error "Backup not found: $backup_path"
+            return 1
+        fi
+    fi
+
+    log_info "Restore backup: $(basename "$backup_path")"
+
+    if [ "$confirm" != "--confirm" ]; then
+        log_warn "PREVIEW MODE - No changes will be made"
+        echo ""
+    fi
+
+    cd "$ANSIBLE_DIR" || return 1
+
+    if ansible-playbook playbooks/backup_restore.yml \
+        --extra-vars "action=restore restore_from=$backup_path confirm=${confirm:+true}" \
+        2>&1 | tee -a "$LOG_FILE"; then
+
+        if [ "$confirm" = "--confirm" ]; then
+            log_success "Configuration restored from: $(basename "$backup_path")"
+        else
+            log_warn "Preview complete. To restore, run:"
+            echo -e "  ${CYAN}jarvis config restore $(basename "$backup_path") --confirm${NC}"
+        fi
+        return 0
+    else
+        log_error "Restore failed"
+        return 1
+    fi
+}
+
+# Show configuration status
+show_status() {
+    log_info "Cluster configuration status:"
+    echo ""
+
+    cd "$ANSIBLE_DIR" || return 1
+
+    # Ansible connectivity
+    log_info "Checking Ansible connectivity..."
+    if ansible proxmox_nodes -m ping 2>/dev/null | grep -q "SUCCESS"; then
+        log_success "All nodes reachable"
+    else
+        log_error "Some nodes unreachable"
+    fi
+
+    # Inventory status
+    CONTAINER_COUNT=$(grep -c "container_id:" inventory/hosts.yml)
+    NODE_COUNT=$(grep "ansible_host:" inventory/hosts.yml | grep -E "192\.168\.1\.(30|31|32)" | wc -l)
+    GPU_COUNT=$(grep -c "gpu_devices:" inventory/hosts.yml)
+
+    echo ""
+    log_info "Inventory:"
+    echo "  • Nodes: $NODE_COUNT"
+    echo "  • Containers: $CONTAINER_COUNT"
+    echo "  • GPU assignments: $GPU_COUNT"
+
+    # Backup status
+    BACKUP_COUNT=$(ls -d "$BACKUP_DIR"/*/ 2>/dev/null | wc -l)
+    echo ""
+    log_info "Backups: $BACKUP_COUNT available"
+
+    if [ "$BACKUP_COUNT" -gt 0 ]; then
+        LATEST=$(ls -td "$BACKUP_DIR"/*/ 2>/dev/null | head -1)
+        echo "  Latest: $(basename "$LATEST")"
+    fi
+}
+
+# Validate Ansible setup
+validate_config() {
+    log_info "Validating Ansible configuration..."
+    echo ""
+
+    cd "$ANSIBLE_DIR" || return 1
+
+    local errors=0
+
+    # Check syntax
+    log_info "Checking playbook syntax..."
+    for playbook in playbooks/*.yml; do
+        if ansible-playbook --syntax-check "$playbook" 2>&1 | grep -q "ERROR"; then
+            log_error "Syntax error in $(basename "$playbook")"
+            errors=$((errors + 1))
+        else
+            log_success "$(basename "$playbook") - OK"
+        fi
+    done
+
+    # Check inventory
+    echo ""
+    log_info "Checking inventory..."
+    if ansible-inventory --list > /dev/null 2>&1; then
+        log_success "Inventory valid"
+    else
+        log_error "Inventory invalid"
+        errors=$((errors + 1))
+    fi
+
+    # Check roles
+    echo ""
+    log_info "Checking roles..."
+    for role in roles/*/; do
+        if [ -f "$role/tasks/main.yml" ]; then
+            log_success "$(basename "$role") - OK"
+        else
+            log_error "$(basename "$role") - missing tasks/main.yml"
+            errors=$((errors + 1))
+        fi
+    done
+
+    echo ""
+    if [ $errors -eq 0 ]; then
+        log_success "All validation checks passed"
+        return 0
+    else
+        log_error "Validation failed with $errors errors"
+        return 1
+    fi
+}
+
+# Pre-flight validation (cluster health check)
+preflight_check() {
+    log_info "Running pre-flight cluster health checks..."
+    echo ""
+
+    cd "$ANSIBLE_DIR" || return 1
+
+    if ansible-playbook playbooks/validate.yml 2>&1 | tee -a "$LOG_FILE"; then
+        echo ""
+        log_success "Pre-flight checks completed"
+        return 0
+    else
+        log_error "Pre-flight checks failed"
+        return 1
+    fi
+}
+
+# Dry-run mode (--check)
+check_mode() {
+    local playbook="${1:-playbooks/site.yml}"
+
+    if [ ! -f "$playbook" ]; then
+        log_error "Playbook not found: $playbook"
+        return 1
+    fi
+
+    log_info "Running playbook in CHECK MODE (no changes will be applied)"
+    log_warn "Changes shown below would be made if you run without --check"
+    echo ""
+
+    cd "$ANSIBLE_DIR" || return 1
+
+    if ansible-playbook "$playbook" --check --diff 2>&1 | tee -a "$LOG_FILE"; then
+        echo ""
+        log_success "Check mode completed. Review changes above."
+        return 0
+    else
+        log_error "Check mode failed"
+        return 1
+    fi
+}
+
+# Show container config
+show_container_config() {
+    local container="${1:-}"
+
+    if [ -z "$container" ]; then
+        log_error "Container ID required"
+        return 1
+    fi
+
+    cd "$ANSIBLE_DIR" || return 1
+
+    if [ "$container" = "all" ]; then
+        log_info "All container configurations:"
+        grep -A 10 "container_id:" inventory/hosts.yml | head -50
+    else
+        log_info "Configuration for container $container:"
+        pct config "$container" 2>/dev/null || log_error "Container not found"
+    fi
+}
+
+# Main command handler
+main() {
+    local command="${1:-help}"
+
+    case "$command" in
+        backup)
+            verify_ansible && backup_config
+            ;;
+        restore)
+            verify_ansible && restore_config "$2" "$3"
+            ;;
+        list)
+            list_backups
+            ;;
+        status)
+            verify_ansible && show_status
+            ;;
+        validate)
+            verify_ansible && validate_config
+            ;;
+        preflight)
+            verify_ansible && preflight_check
+            ;;
+        check)
+            verify_ansible && check_mode "${2:-playbooks/site.yml}"
+            ;;
+        test)
+            verify_ansible && test_connectivity
+            ;;
+        diff)
+            log_info "Configuration diff feature coming in next phase"
+            return 0
+            ;;
+        show)
+            show_container_config "$2"
+            ;;
+        help|--help|-h)
+            show_help
+            ;;
+        *)
+            log_error "Unknown command: $command"
+            show_help
+            return 1
+            ;;
+    esac
+}
+
+# Run main
+main "$@"

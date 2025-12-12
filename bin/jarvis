@@ -1,0 +1,66 @@
+#!/bin/bash
+# Jarvis AI Assistant - Quick activation wrapper
+# Usage: jarvis [command] [args...]
+#   jarvis              - Load Jarvis interactively
+#   jarvis status       - Run jarvis-status
+#   jarvis vms          - Run jarvis-vms
+#   jarvis kb           - Run jarvis-kb
+#   jarvis tasks        - Run jarvis-tasks
+#   jarvis proxy        - Run jarvis-proxy
+#   jarvis refresh      - Run jarvis-refresh
+#   jarvis "any cmd"    - Run any command with Jarvis context
+
+# Source Jarvis initialization
+if [ -f /root/.jarvis_init.sh ]; then
+    source /root/.jarvis_init.sh
+else
+    echo "Error: Jarvis init script not found at /root/.jarvis_init.sh"
+    exit 1
+fi
+
+# If no arguments, start interactive shell with Jarvis loaded
+if [ $# -eq 0 ]; then
+    echo ""
+    echo "Jarvis loaded. Available commands:"
+    echo "  jarvis status   - Full cluster health check"
+    echo "  jarvis vms      - List all VMs across cluster"
+    echo "  jarvis kb       - View knowledge base"
+    echo "  jarvis tasks    - View optimization tasks"
+    echo "  jarvis proxy    - View reverse proxy audit"
+    echo "  jarvis refresh  - Update knowledge base with current state"
+    echo ""
+    $SHELL
+    exit 0
+fi
+
+# Map shorthand commands to full commands
+case "$1" in
+    status)
+        shift
+        jarvis-status "$@"
+        ;;
+    vms)
+        shift
+        jarvis-vms "$@"
+        ;;
+    kb)
+        shift
+        jarvis-kb "$@"
+        ;;
+    tasks)
+        shift
+        jarvis-tasks "$@"
+        ;;
+    proxy)
+        shift
+        jarvis-proxy "$@"
+        ;;
+    refresh)
+        shift
+        jarvis-refresh "$@"
+        ;;
+    *)
+        # Run any other command with Jarvis context loaded
+        "$@"
+        ;;
+esac
